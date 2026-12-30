@@ -639,7 +639,8 @@ async function launch(root, profile, step, run, documents = []) {
     await run({ instance, sockets, shell, invoke, overlay, press })
     restore()
     await shell.evaluate('setTimeout(() => window.openarc.invoke("command.run", {id:"app.quit"}), 100); true')
-    await until('test app exit', instance.exited)
+    // Quitting after a new copy's first launch took 4 to 6 seconds at a load of 150.
+    await until('test app exit', instance.exited, 30_000)
     assert.ok(!testProcess({ profile }))
   } catch (err) {
     try { restore() } finally { stop() }

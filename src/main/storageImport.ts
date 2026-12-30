@@ -1,7 +1,8 @@
-import { app, safeStorage, type Session } from 'electron'
+import { app, type Session } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { lstatSync, mkdirSync, promises, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, sep } from 'node:path'
+import { canEncrypt, decrypt, encrypt, finishBeforeQuit } from './secrets'
 import { isolatedTestVault } from './vaultIsolation'
 
 export const STORAGE_DIRS = ['Local Storage', 'IndexedDB', 'WebStorage', 'File System', 'Service Worker', 'Session Storage'] as const
@@ -336,15 +337,21 @@ async function stageUnits(targets: StorageTarget[], only?: string): Promise<Stag
 }
 
 /** Preserves session-only cookies across the one-time restart needed to apply staged website storage, encrypted with safeStorage. */
-export function savePendingSessionCookies(byProfile: Record<string, Electron.CookiesSetDetails[]>): void {
-  if (isolatedTestVault || !safeStorage.isEncryptionAvailable()) return
+export function savePendingSessionCookies(byProfile: Record<string, Electron.CookiesSetDetails[]>): Promise<void> {
+  const run = staging.then(() => writeSessionCookies(byProfile))
+  staging = run.catch(() => {})
+  return finishBeforeQuit(run)
+}
+
+async function writeSessionCookies(byProfile: Record<string, Electron.CookiesSetDetails[]>): Promise<void> {
+  if (isolatedTestVault || !await canEncrypt()) return
   const filtered: Record<string, Electron.CookiesSetDetails[]> = {}
   for (const [id, list] of Object.entries(byProfile)) {
     if (VALID_PROFILE_ID.test(id) && list.length) filtered[id] = list
   }
   if (!Object.keys(filtered).length) return
+  const encrypted = await encrypt(JSON.stringify({ version: 1, byProfile: filtered }))
   mkdirSync(pendingRoot(), { recursive: true, mode: 0o700 })
-  const encrypted = safeStorage.encryptString(JSON.stringify({ version: 1, byProfile: filtered }))
   const file = sessionCookiesPath(false)
   const tmp = file + '.' + randomUUID() + '.tmp'
   writeFileSync(tmp, encrypted, { flag: 'wx', mode: 0o600 })
@@ -507,13 +514,13 @@ async function dropPendingImport(profileId: string): Promise<void> {
   if (isRealFile(cookies)) {
     let byProfile: Record<string, Electron.CookiesSetDetails[]> = {}
     try {
-      byProfile = JSON.parse(safeStorage.decryptString(readFileSync(cookies))).byProfile
+      byProfile = JSON.parse(await decrypt(readFileSync(cookies))).byProfile
       delete byProfile[profileId]
     } catch {
       // Unreadable cookies cannot be restored either.
     }
     await promises.rm(cookies, { force: true })
-    savePendingSessionCookies(byProfile)
+    await writeSessionCookies(byProfile)
   }
   if (kept.length === units.length) return
   writeJsonAtomic(manifestPath(), { version: 3, profiles: kept })
@@ -676,9 +683,9 @@ export async function restorePendingSessionCookies(sessionFor: (profileId: strin
   } finally {
     rmSync(file, { force: true })
   }
-  if (isolatedTestVault || !safeStorage.isEncryptionAvailable()) return 0
+  if (isolatedTestVault || !await canEncrypt()) return 0
   try {
-    const parsed = JSON.parse(safeStorage.decryptString(raw)) as { version?: number; byProfile?: Record<string, Electron.CookiesSetDetails[]> }
+    const parsed = JSON.parse(await decrypt(raw)) as { version?: number; byProfile?: Record<string, Electron.CookiesSetDetails[]> }
     if (parsed.version !== 1 || !parsed.byProfile || typeof parsed.byProfile !== 'object') return 0
     let restored = 0
     for (const [profileId, list] of Object.entries(parsed.byProfile)) {

@@ -2,14 +2,11 @@ const { execFileSync } = require('node:child_process')
 const { createHash } = require('node:crypto')
 const { createReadStream } = require('node:fs')
 const { lstat, mkdtemp, readFile, readdir, readlink, rmdir } = require('node:fs/promises')
-const { createRequire } = require('node:module')
 const { tmpdir } = require('node:os')
 const { basename, join } = require('node:path')
 const { isDeepStrictEqual } = require('node:util')
 const { checkData } = require('./privacy.cjs')
 const { compareZip } = require('./zip-check.cjs')
-
-const builderRequire = createRequire(createRequire(require.resolve('electron-builder')).resolve('app-builder-lib'))
 
 // Snapshot the verified bundle before the packager starts making either container.
 async function appContents(app) {
@@ -48,7 +45,7 @@ async function compareVolume(root, expected) {
   const icon = await metadata('.VolumeIcon.icns')
   const background = await metadata('.background.tiff')
   if (!icon.equals(await readFile(join(__dirname, 'icon.icns'))) ||
-      !background.equals(await readFile(builderRequire.resolve('dmg-builder/templates/background.tiff')))) {
+      !background.equals(await readFile(join(__dirname, 'dmg-background.tiff')))) {
     throw new Error('Unexpected disk image artwork')
   }
   const actual = await appContents(join(root, 'OpenArc.app'))

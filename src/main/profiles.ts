@@ -754,7 +754,7 @@ let lastSystemState: string | undefined
 function refreshNotificationProfiles(session?: Session, siteChange = false, change?: NotificationChange): void {
   const status = notificationAccessKnown ? systemAccessStatus('notifications') : 'unavailable'
   const mode = status === 'granted' ? 'ready' : status !== 'unavailable' ? 'system-off' : siteChange ? 'site-change' : 'pending'
-  refreshWebNotifications(session, mode, change)
+  void refreshWebNotifications(session, mode, change)
 }
 
 function refreshSystemStates(): boolean {

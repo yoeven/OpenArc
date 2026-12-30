@@ -334,7 +334,13 @@ Source: [Arc Help Center › Keyboard Shortcuts](https://resources.arc.net/hc/en
 
 - Arc's list: ⌘T, ⌘N, ⇧⌘N, ⌘W, ⌥⌘N (Little OpenArc), ⇧⌘T, ⌘D (pin), ⇧⌘C, ⌥⇧⌘C (Markdown), ⌘L, ⌘S, ⇧⌘K, ⌘1–9 (tabs), ⌃1–9 (Spaces), ⌃Tab (recent tabs; ⌃⇧Tab backwards), ⌥⌘↑/↓ (tabs), ⌥⌘←/→ (Spaces), ⌘[ ⌘] and ⌘← ⌘→ (history), ⌃⇧= / ⌃⇧- (add/close split), ⌃⇧1–4 (split focus), ⌘Y, ⌘+ ⌘- ⌘0, ⌘R, ⌘F.
 - Menu keys: ⌘Z / ⇧⌘Z (undo/redo tab actions), ⌘G / ⇧⌘G, ⇧⌘R, ⌥⌘I, ⌥⌘J (console), ⌥⌘U (view source), ⌃⌘F, ⌘P, ⇧⌘S, ⌘O, ⇧⌘J (downloads), ⇧⌘⌫ (clear browsing data), ⌘M, ⇧⌘W, ⌘,.
-- `RESERVED` in `src/main/shortcuts.ts` are matched in `before-input-event` so pages can't swallow them. ⌘Z, ⇧⌘Z and ⌘←/→ are contextual: text editing in a focused field (`src/preload/editing.ts`), browser actions elsewhere. Their Tabs-menu items use `registerAccelerator: false`, so Edit › Undo/Redo keep the keys for text.
+- **The page gets a key first, and OpenArc acts only if the page leaves it alone.** The few keys in `RESERVED` (`src/main/shortcuts.ts`) are the exception. Give a new command a menu key and leave it out of `RESERVED` unless ArcMod reserves it.
+  - Measured in ArcMod 1.168.0 on 30 December 2026, with native keys sent to a disposable copy's regular window and a page that did or did not call `preventDefault`.
+  - **Never reached the page:** ⌘T, ⌘L, ⌘N, ⌘W, ⇧⌘W, ⇧⌘T, ⇧⌘N, ⌥⌘N, ⌥⌘↑, ⌥⌘↓, ⌃Tab, ⇧⌘C, ⌥⇧⌘C.
+  - **Reached the page, and ArcMod did nothing when the page used them:** ⌘Z, ⇧⌘Z, ⌘D, ⌘S, ⌘Y, ⌘F, ⌘R, ⌘P, ⌘K, ⌘E, ⌘., ⌘,, ⌘[, ⌘], ⌘←, ⌘→, ⌘1, ⌃1, ⌃D, ⇧⌘D, ⇧⌘J, ⇧⌘K, ⌥⌘←, ⌥⌘→, ⌥⌘C, ⌥⌘I, ⌥⌘J, ⌃⇧=, ⌃⇧-, ⌃⇧1.
+  - When the page ignored them, ⌘D pinned the tab and ⇧⌘J opened Downloads. The other keys' fallback is unmeasured.
+  - **Unmeasured:** ⌘0, ⌘=, ⌘G, ⇧⌘R, ⇧⌘S, ⇧⌘O, ⌃⇧Tab, ⌥⌘U and ⌘O in Little Arc. OpenArc reserves ⌃⇧Tab to match ⌃Tab, takes ⌘O in Little OpenArc first and gives pages the rest.
+- ⌘Z, ⇧⌘Z, ⌘←/→ and ⌃D edit text in a focused field (`src/preload/editing.ts`) and are browser actions elsewhere. Edit › Undo and Redo hold ⌘Z and ⇧⌘Z for both meanings.
 - **Rapid tab close and restore.** In disposable ArcMod 1.168.0 (88413) windows on 26 December 2026, closing two distinct loopback tabs with ⌘W then pressing ⇧⌘T twice restored the last closed page first in regular and Incognito windows. With page content focused, ⌘Z produced no visible restoration. The regular window also showed this result with foreground key delivery. The checks used separate, verified actions. Timing between keys and theme settings were unmeasured. OpenArc retains the requested ⌘Z undo for regular Today tabs. Keep Incognito entries out of the saved Archive.
 - ⇧⌘Z reverses the last ⌘Z. When ⌘Z had nothing to undo and reopened a closed tab instead, `store.pushRedo` makes ⇧⌘Z close it again.
 - Synthetic CDP key events (`scripts/cdp-key.mjs`) reach `before-input-event`. Invoking `command.run` tests the command handler directly. For a menu accelerator or the destination of a real keystroke, use the [foreground window check](testing.md#cross-window-and-asynchronous-regressions).
@@ -522,10 +528,9 @@ Verify the disposable [ArcMod window](testing.md#measuring-arcmod) and its activ
 
 ## App icon
 
-The default icon is Hologram, OpenArc’s own mark in dark line art on iridescent foil. It follows the style of ArcMod’s Hologram icon without using its artwork. Classic stays available in **Settings → Icon**. See the [artwork notes](../../../build/icon-artwork.md).
+OpenArc has one icon, its own mark in dark line art on iridescent foil. It follows the style of ArcMod’s Hologram icon without using its artwork. The owner asked to remove every other Dock icon and the **Settings → Icon** pane, so don't bring them back for Arc parity. See the [artwork notes](../../../build/icon-artwork.md).
 
-OpenArc’s Classic icon replaces Arc's half-circle crossbar with a complete closed circle. This is an intentional OpenArc branding difference. The Classic icon is drawn by `scripts/make-icon.swift` on an 824 px continuous macOS squircle in a 1024 px canvas.
+## Welcome screen and installer
 
-- **Measured Arc tile** (`Arc.app/Contents/Resources/AppIcon.icns`, 18 Dec 2026): translucent frosted white glass (`#ffffff`, linear vertical alpha `0.51` top → `0.75` bottom) with a 22 px inner glass bezel (`#ffffff` at `0.17` alpha), which reads as translucent grey glass over a dark Dock and frosted white on light surfaces.
-- **Measured Arc sticker & palette:** 29 px solid white die-cut sticker outline and interior with soft drop shadow (`#ff6378` coral A, `#1a007f` indigo left foot, `#1942cd` royal blue circle, `#0229c0` cobalt left-leg overlap, `#ff9396` salmon pink right circle, `#ed4a5f` coral right-leg overlap).
-- **OpenArc geometry** — The coral A stays centered with 128 px legs (`apex = (512, 260)`, `feet = (331, 736)` & `(693, 736)`) and a rounded inner corner. The full circle has a 238 px radius and a 92 px stroke (`circleCY = 443`), pinning its lower outer edge at `y = 727` so the base of the A stays in the same protruding position below the ring while leaving wider open space around the A. The ring blends smoothly from blue to salmon across the upper arc, passes behind the coral apex and right leg and in front of the left leg.
+- The first setup page is light: the icon’s foil colors in slow, soft washes with grain, heavy dark type and one dark button. The reference is Arc’s welcome page (a 2023 press screenshot) and the glow and grain layers in ArcMod 1.168.0. ArcMod’s live first run was not opened, since that needs a signed-out profile. The owner rejected the earlier dark purple page with an orb.
+- ArcMod 0.4.0’s disk image is a plain 920 × 436 pt Finder window with no picture. The owner chose a centered layout with an arrow for OpenArc instead. The app and Applications sit at equal distances from the middle, level with the arrow.

@@ -1,4 +1,4 @@
-import { app, safeStorage, systemPreferences, type WebContents, type WebFrameMain } from 'electron'
+import { app, systemPreferences, type WebContents, type WebFrameMain } from 'electron'
 import { createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign as cryptoSign } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -8,6 +8,7 @@ import type { PasskeyInfo, PasskeyPrompt } from '@shared/types'
 import { KEYCHAIN_HELP } from './passwordVault'
 import { store, uid } from './store'
 import { tabs } from './tabs'
+import { canEncrypt, decrypt, encrypt, oneAtATime } from './secrets'
 import { isolatedTestVault } from './vaultIsolation'
 import { windows, type BrowserWindowController } from './windows'
 
@@ -114,24 +115,30 @@ function loadVault(): StoredPasskey[] {
   return cache
 }
 
-function saveVault(next: StoredPasskey[]): void {
+// Every change to the vault takes its turn, so none is based on data another is about to replace.
+const inTurn = oneAtATime()
+
+/** Only within a turn. False if the request was withdrawn while its data was being encrypted. */
+async function saveVault(next: StoredPasskey[], wanted: () => boolean = () => true): Promise<boolean> {
+  const entries = await Promise.all(next.map(async entry => entry.encrypted ? entry : { ...entry, ...await sealKey(entry.privateKey) }))
+  if (!wanted()) return false
   const file = vaultPath()
   mkdirSync(dirname(file), { recursive: true })
   const tmp = `${file}.tmp`
-  const entries = next.map(entry => entry.encrypted ? entry : { ...entry, ...sealKey(entry.privateKey) })
   writeFileSync(tmp, JSON.stringify(entries, null, 2), { mode: 0o600 })
   renameSync(tmp, file)
   cache = entries
+  return true
 }
 
-function sealKey(pem: string): { privateKey: string; encrypted: boolean } {
-  if (isolatedTestVault || !safeStorage.isEncryptionAvailable()) throw new Error('Keychain unavailable')
-  return { privateKey: safeStorage.encryptString(pem).toString('base64'), encrypted: true }
+async function sealKey(pem: string): Promise<{ privateKey: string; encrypted: boolean }> {
+  if (isolatedTestVault || !await canEncrypt()) throw new Error('Keychain unavailable')
+  return { privateKey: (await encrypt(pem)).toString('base64'), encrypted: true }
 }
 
-function unsealKey(entry: StoredPasskey): string {
+async function unsealKey(entry: StoredPasskey): Promise<string> {
   if (isolatedTestVault || !entry.encrypted) throw new Error('Keychain unavailable')
-  return safeStorage.decryptString(Buffer.from(entry.privateKey, 'base64'))
+  return decrypt(Buffer.from(entry.privateKey, 'base64'))
 }
 
 const toPublicInfo = (p: StoredPasskey): PasskeyInfo => ({
@@ -168,12 +175,11 @@ export function listPasskeys(profileId?: string): PasskeyInfo[] {
   return filtered.map(toPublicInfo).sort((a, b) => (b.lastUsedAt ?? b.createdAt) - (a.lastUsedAt ?? a.createdAt))
 }
 
-export function deletePasskey(id: string): void {
+export const deletePasskey = (id: string): Promise<void> => inTurn(async () => {
   const list = loadVault()
   const next = list.filter((p) => p.id !== id)
-  if (next.length === list.length) return
-  saveVault(next)
-}
+  if (next.length !== list.length) await saveVault(next)
+})
 
 // ---------------------------------------------------------------------------
 // Origin & RP ID validation (W3C WebAuthn)
@@ -212,7 +218,7 @@ function pickAlgorithm(params?: { type?: string; alg?: number }[]): -7 | -8 | nu
   return null
 }
 
-function buildCreateResponse(opts: {
+async function buildCreateResponse(opts: {
   profileId: string
   rpId: string
   rpName: string
@@ -223,7 +229,7 @@ function buildCreateResponse(opts: {
   userName: string
   userDisplayName: string
   alg: -7 | -8
-}): {
+}, wanted: () => boolean): Promise<{
   id: string
   rawId: string
   clientDataJSON: string
@@ -231,7 +237,7 @@ function buildCreateResponse(opts: {
   authenticatorData: string
   publicKey: string
   publicKeyAlgorithm: number
-} {
+} | undefined> {
   const credId = randomBytes(32)
   const credIdB64u = toB64u(credId)
 
@@ -282,8 +288,7 @@ function buildCreateResponse(opts: {
   })
 
   // Persist in vault (replace existing passkey for the same profile + rpId + userId per WebAuthn spec).
-  const vault = loadVault()
-  const sealed = sealKey(privatePem)
+  const sealed = await sealKey(privatePem)
   const next: StoredPasskey = {
     id: credIdB64u,
     profileId: opts.profileId,
@@ -299,7 +304,8 @@ function buildCreateResponse(opts: {
     createdAt: Date.now(),
     lastUsedAt: null
   }
-  saveVault([...vault.filter((p) => !(p.profileId === opts.profileId && p.rpId === opts.rpId && p.userId === opts.userId)), next])
+  const saved = await inTurn(() => saveVault([...loadVault().filter((p) => !(p.profileId === opts.profileId && p.rpId === opts.rpId && p.userId === opts.userId)), next], wanted))
+  if (!saved) return
 
   return {
     id: credIdB64u,
@@ -312,14 +318,15 @@ function buildCreateResponse(opts: {
   }
 }
 
-function buildGetResponse(entry: StoredPasskey, origin: string, crossOrigin: boolean, challenge: string, incognito: boolean): {
+/** Only within a turn, since the site expects each counter once. */
+async function buildGetResponse(entry: StoredPasskey, origin: string, crossOrigin: boolean, challenge: string, incognito: boolean, wanted: () => boolean): Promise<{
   id: string
   rawId: string
   clientDataJSON: string
   authenticatorData: string
   signature: string
   userHandle: string
-} {
+} | undefined> {
   const clientDataJSON = Buffer.from(
     JSON.stringify({
       type: 'webauthn.get',
@@ -340,10 +347,10 @@ function buildGetResponse(entry: StoredPasskey, origin: string, crossOrigin: boo
   signCount.writeUInt32BE(updated.signCount, 0)
   const authData = Buffer.concat([rpIdHash, flags, signCount])
 
-  const privateKey = createPrivateKey(unsealKey(entry))
+  const privateKey = createPrivateKey(await unsealKey(entry))
   const toSign = Buffer.concat([authData, clientDataHash])
   const signature = entry.alg === -8 ? cryptoSign(null, toSign, privateKey) : cryptoSign('sha256', toSign, privateKey)
-  saveVault(loadVault().map(p => p === entry ? updated : p))
+  if (!await saveVault(loadVault().map(p => p === entry ? updated : p), wanted)) return
 
   return {
     id: entry.id,
@@ -390,14 +397,15 @@ interface PendingPasskey {
   profileId: string
   prompt: PasskeyPrompt
   resolve: (res: PasskeyIpcResult) => void
-  onApprove: (credentialId?: string) => PasskeyIpcResult
+  /** `wanted` is asked again right before the vault changes. */
+  onApprove: (wanted: () => boolean, credentialId?: string) => Promise<PasskeyIpcResult>
   busy: boolean
 }
 
 const pending = new Map<string, PendingPasskey>()
 
 const canTouchId = (): boolean => !isolatedTestVault && process.platform === 'darwin' && systemPreferences.canPromptTouchID()
-export const vaultAvailable = (): boolean => store.state.settings.passkeysEnabled !== false && canTouchId() && safeStorage.isEncryptionAvailable()
+export const vaultAvailable = async (): Promise<boolean> => store.state.settings.passkeysEnabled !== false && canTouchId() && await canEncrypt()
 
 const canceled = (): PasskeyIpcResult => ({ ok: false, name: 'NotAllowedError', message: 'The passkey request was canceled.' })
 const privateRequest = (win: BrowserWindowController, wc: WebContents): boolean => win.kind === 'incognito' || !wc.session.isPersistent()
@@ -423,7 +431,7 @@ function finish(requestId: string, result: PasskeyIpcResult, closeUi = true): vo
 }
 
 export async function handlePasskeyCreate(wc: WebContents, frame: WebFrameMain | null | undefined, input: PasskeyCreateInput): Promise<PasskeyIpcResult> {
-  if (!vaultAvailable()) {
+  if (!await vaultAvailable()) {
     return { ok: false, name: 'NotAllowedError', message: 'Built-in passkeys require Touch ID, Keychain access and permission in OpenArc Settings.' }
   }
   const ctx = frameContext(wc, frame)
@@ -478,8 +486,8 @@ export async function handlePasskeyCreate(wc: WebContents, frame: WebFrameMain |
       },
       resolve,
       busy: false,
-      onApprove: () => {
-        const data = buildCreateResponse({
+      onApprove: async (wanted) => {
+        const data = await buildCreateResponse({
           profileId,
           rpId,
           rpName,
@@ -490,8 +498,8 @@ export async function handlePasskeyCreate(wc: WebContents, frame: WebFrameMain |
           userName,
           userDisplayName,
           alg
-        })
-        return { ok: true, data }
+        }, wanted)
+        return data ? { ok: true, data } : canceled()
       }
     }
     pending.set(requestId, req)
@@ -500,7 +508,7 @@ export async function handlePasskeyCreate(wc: WebContents, frame: WebFrameMain |
 }
 
 export async function handlePasskeyGet(wc: WebContents, frame: WebFrameMain | null | undefined, input: PasskeyGetInput): Promise<PasskeyIpcResult> {
-  if (!vaultAvailable()) {
+  if (!await vaultAvailable()) {
     return { ok: false, name: 'NotAllowedError', message: 'Built-in passkeys require Touch ID, Keychain access and permission in OpenArc Settings.' }
   }
   if (input.mediation === 'conditional') {
@@ -553,12 +561,11 @@ export async function handlePasskeyGet(wc: WebContents, frame: WebFrameMain | nu
       },
       resolve,
       busy: false,
-      onApprove: (credentialId) => {
+      onApprove: (wanted, credentialId) => inTurn(async () => {
         const chosen = loadVault().find((m) => m.id === credentialId && m.profileId === profileId && m.rpId === rpId)
-        if (!chosen) return canceled()
-        const data = buildGetResponse(chosen, ctx.origin, ctx.crossOrigin, input.challenge, !!req.prompt.incognito)
-        return { ok: true, data }
-      }
+        const data = chosen && await buildGetResponse(chosen, ctx.origin, ctx.crossOrigin, input.challenge, !!req.prompt.incognito, wanted)
+        return data ? { ok: true, data } : canceled()
+      })
     }
     pending.set(requestId, req)
     showPrompt(req)
@@ -578,15 +585,16 @@ export async function respondToPasskey(win: BrowserWindowController, requestId: 
   showPrompt(req)
   let verified = false
   try {
-    if (!vaultAvailable()) return finish(requestId, { ok: false, name: 'NotAllowedError', message: 'Touch ID or Keychain unavailable.' })
+    if (!await vaultAvailable()) return finish(requestId, { ok: false, name: 'NotAllowedError', message: 'Touch ID or Keychain unavailable.' })
+    if (pending.get(requestId) !== req) return
     const verb = req.prompt.mode === 'create' ? `create a passkey for ${req.prompt.rpId}` : `sign in to ${req.prompt.rpId}`
     await systemPreferences.promptTouchID(verb)
     verified = true
     // Touch ID is asynchronous. The source page, account or owning dialog may be gone.
     if (pending.get(requestId) !== req) return
-    if (!win.showingRequest('passkey', requestId) || !current(req) || !vaultAvailable()) return finish(requestId, canceled())
-    const result = req.onApprove(credentialId)
-    finish(requestId, result)
+    const wanted = (): boolean => pending.get(requestId) === req && win.showingRequest('passkey', requestId) && current(req)
+    if (!wanted() || !await vaultAvailable()) return finish(requestId, canceled())
+    finish(requestId, await req.onApprove(wanted, credentialId))
   } catch (err) {
     if (pending.get(requestId) !== req) return
     if (!win.showingRequest('passkey', requestId)) return finish(requestId, canceled())

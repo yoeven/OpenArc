@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { motion } from 'motion/react'
-import { Copy, Keyboard, Settings as SettingsIcon, Shapes, SlidersHorizontal, User } from 'lucide-react'
+import { Copy, Keyboard, Settings as SettingsIcon, SlidersHorizontal, User } from 'lucide-react'
 import { invoke, on } from '../lib/api'
 import { useStore } from '../lib/store'
 import { useAppearanceDark } from '../lib/theme'
 import { AdvancedPane } from './settings/AdvancedPane'
 import { GeneralPane } from './settings/GeneralPane'
-import { IconPane } from './settings/IconPane'
 import { LinksPane } from './settings/LinksPane'
 import { ProfilesPane } from './settings/ProfilesPane'
 import { ShortcutsPane } from './settings/ShortcutsPane'
@@ -16,7 +15,6 @@ const TABS = [
   { id: 'profiles', label: 'Profiles', icon: User },
   { id: 'links', label: 'Links', icon: Copy },
   { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
-  { id: 'icon', label: 'Icon', icon: Shapes },
   { id: 'advanced', label: 'Advanced', icon: SlidersHorizontal }
 ] as const
 
@@ -149,7 +147,6 @@ export function SettingsPage(): React.JSX.Element | null {
           {pane === 'profiles' && <ProfilesPane key={profileRequest.key} settings={settings} profileId={profileRequest.id ?? profileId} />}
           {pane === 'links' && <LinksPane settings={settings} routing={routing} setRouting={setRouting} />}
           {pane === 'shortcuts' && <ShortcutsPane settings={settings} />}
-          {pane === 'icon' && <IconPane current={settings.dockIcon} />}
           {pane === 'advanced' && <AdvancedPane settings={settings} canExport={!!profileId} />}
         </motion.div>
       </div>

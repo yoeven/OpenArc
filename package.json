@@ -1,11 +1,11 @@
 {
   "name": "open-arc",
   "productName": "OpenArc",
-  "version": "0.1.8",
+  "version": "0.1.10",
   "packageManager": "pnpm@12.15.0",
   "description": "OpenArc - a sidebar-first web browser",
   "main": "./out/main/index.js",
-  "license": "GPL-3.0-only",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "dev": "electron-vite dev",
@@ -25,7 +25,7 @@
     "check:release": "node build/release.cjs --check",
     "release:candidate": "pnpm check:candidate && pnpm typecheck && node build/release.cjs --candidate",
     "release": "pnpm check:release && pnpm typecheck && node build/release.cjs --publish",
-    "icon": "swift scripts/make-icon.swift build/icon.png && swift scripts/make-icon.swift build/icon-classic.png classic && scripts/make-icns.sh",
+    "icon": "swift scripts/make-icon.swift build/icon.png && scripts/make-icns.sh",
     "postinstall": "node node_modules/electron/install.js"
   },
   "dependencies": {

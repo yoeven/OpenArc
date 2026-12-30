@@ -12,7 +12,9 @@ The privacy scan checks sensitive filenames, common secret patterns, local paths
 
 ## License and notices
 
-OpenArc uses [GPL-3.0-only](../LICENSE) and the GPL option for [electron-chrome-extensions](https://github.com/samuelmaddock/electron-browser-shell). Keep the matching source, patches and bundled third-party notices with each release. Run `node build/notices.cjs /path/to/OpenArc.app` against the packaged app.
+OpenArc’s own code is [MIT](../LICENSE). It bundles [electron-chrome-extensions](https://github.com/samuelmaddock/electron-browser-shell) under its [GPL-3.0](../build/licenses/GPL-3.0.txt) option, and `patches/electron-chrome-extensions@4.9.0.patch` stays GPL-3.0 too. The built app contains that library, so distribute each app and DMG under GPL-3.0 with its source. An app under MIT alone needs the library’s patron license or a replacement for it.
+
+Keep the matching source, patches and bundled third-party notices with each release. Run `node build/notices.cjs /path/to/OpenArc.app` against the packaged app.
 
 ## Signing, notarization and updates
 
@@ -35,6 +37,8 @@ Run `OPENARC_RELEASE_REPOSITORY=owner/repo pnpm dmg:beta` on a Mac after the [de
 This command signs locally without a certificate or Apple membership and never publishes. It checks both app bundles, their hardened runtime, security fuses, architectures and the contents of both disk images. The beta skips Apple notarization, production VMP and automatic updates. It includes [Google Web Push](web-push.md#web-push) by default. Keep the normal release checks enabled for trusted distribution.
 
 Use only the files in the printed `release/beta-*/downloads/` directory. Include both DMGs, the corresponding source, `BETA.md` and `SHA256SUMS.txt` together. Run `shasum -a 256 -c SHA256SUMS.txt` in that directory. Verify the uploaded files against the tested set.
+
+The README’s install command runs [`scripts/install.sh`](../scripts/install.sh) from `main`. It needs a public repository and a published release with the DMG for each processor and `SHA256SUMS.txt` under their generated names. It includes pre-releases and picks the highest version. Both files name the repository, and the privacy check allows that address nowhere else. Change it in both if the repository moves.
 
 Raise the patch version for every public upload. Use plain version numbers everywhere: tag `vX.Y.Z` on the commit that was built, title it `OpenArc X.Y.Z` and keep the generated file names. Tags up to 0.1.7 have a `-beta.N` suffix, which the app ignores. Mark an ad-hoc release as a pre-release on GitHub. A later signed build reads the newest stable release and needs its `latest-mac.yml`. **Check for Updates…** cannot read a private repository or a draft and says that it could not check.
 
@@ -70,7 +74,7 @@ pnpm dmg
 
 `pnpm check:dmg` runs the local preflight separately. Only a real build tests the notarization login. `pnpm dmg` sends the signed apps and disk images to Apple for [notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution), staples the tickets and verifies Gatekeeper acceptance, bundle contents, both architectures and Electron security fuses. It never publishes to GitHub.
 
-When the command succeeds, test the downloads on clean Macs. Use only the printed `downloads/` directory. The parent folder contains local build details. Verify the files together with `shasum -a 256 -c SHA256SUMS.txt`. A manual set includes both DMGs, the matching GPL source archive and `SHA256SUMS.txt`. A feed-enabled set also includes two ZIPs, four blockmaps and `latest-mac.yml`. Keep all filenames unchanged. Keep the source available alongside the binaries. For production publishing use the [verified release command](#publish-to-github).
+When the command succeeds, test the downloads on clean Macs. Use only the printed `downloads/` directory. The parent folder contains local build details. Verify the files together with `shasum -a 256 -c SHA256SUMS.txt`. A manual set includes both DMGs, the matching source archive and `SHA256SUMS.txt`. A feed-enabled set also includes two ZIPs, four blockmaps and `latest-mac.yml`. Keep all filenames unchanged. Keep the source available alongside the binaries. For production publishing use the [verified release command](#publish-to-github).
 
 Include the [installation instructions](../README.md#install-on-a-mac) with the release. Keep build logs private because they can contain signing details and local paths.
 

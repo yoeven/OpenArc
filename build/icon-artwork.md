@@ -1,17 +1,13 @@
 # OpenArc app icon
 
-Run `pnpm icon` on macOS to draw both icons in `scripts/make-icon.swift`. It writes `build/icon.png` and `build/icon.icns` (Hologram, the default) and `build/icon-classic.png` (Classic). Both share the tile and the A with its full ring.
+OpenArc has one icon. Run `pnpm icon` on macOS to draw it with `scripts/make-icon.swift`. This writes `build/icon.png` and `build/icon.icns`.
 
-## Hologram
+macOS 26 and later crop app icons to an 824 px square with continuous 214 px corners. The frame is an even offset of that shape, so the rim stays the same width all round. The tile has 196 px corners, which reach just past the crop. A tile that ends exactly at the crop shows its shadow as dark corners at Dock sizes. Arc keeps plain round corners because its bundle carries a custom Finder icon, which macOS does not crop. After changing the shape, draw `NSWorkspace.shared.icon(forFile:)` for the built app at 16 to 128 pt.
 
-Dark 24 px line art over iridescent foil, with a 22 px frame inset 38 px and a deeper rim. The A is Classic’s at 86%. The ring is as thick as its legs (128 px before scaling, 241 px radius), the proportion measured in ArcMod’s Hologram icon, where both are 59 px of 512. The ring passes behind the A and in front of its left leg. The finish follows the style of ArcMod’s Hologram icon. The artwork and mark are OpenArc’s own. Do not copy icon files from Arc or ArcMod.
+The mark is dark 24 px line art over iridescent foil, with a 22 px frame inset 38 px and a deeper rim. The A is drawn with 128 px legs, then scaled to 86%. The ring is as thick as its legs (241 px radius before scaling), the proportion measured in Arc’s Hologram icon, where both are 59 px of 512. The ring passes behind the A and in front of its left leg. The finish follows the style of Arc’s Hologram icon. The artwork and mark are OpenArc’s own. Do not copy icon files from Arc or ArcMod.
 
-## Classic
+The About page, settings and the welcome screen use the PNG through `AppIcon.tsx`. The app bundle uses the icon set. Check both after rebuilding.
 
-The drawing renders at 1024×1024 on an 824 px continuous macOS squircle matching Arc's translucent frosted glass tile (`white` 0.51 → 0.75 with a 22 px inner glass rim at 0.17 alpha) and solid white die-cut sticker backing (`29 px` outer border).
+`swift scripts/make-dmg-background.swift` draws `build/dmg-background.tiff`, the arrow in the installer window. Its height and arrow must match the `dmg` section of `electron-builder.yml`.
 
-The coral A has 128 px legs and a rounded inner corner. Its crossbar is a full circle with a 238 px radius and a 92 px stroke (`circleCY = 443`), with its lower outer edge pinned at `y = 727` so both feet remain in their original visible position below the ring while leaving wider open space around the A. The ring blends smoothly from blue to salmon across the upper arc, passes behind the apex and right leg, and crosses in front of the left leg above the indigo foot.
-
-Settings and the About page use the generated PNGs. The app bundle uses the icon set. Check both after rebuilding. Other Dock variants are independent.
-
-The earlier concept with an oval crossbar is a local reference. The source archive includes only the Swift artwork, its generated PNGs and the icon set.
+`swift scripts/make-banner.swift build/icon.png docs/banner.png` draws the README banner from the icon. It needs macOS 15 or later. Run it again after changing the icon.

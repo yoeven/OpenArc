@@ -3,7 +3,8 @@ const assert = require('node:assert/strict')
 const { EventEmitter } = require('node:events')
 const { readFileSync } = require('node:fs')
 const { test } = require('node:test')
-const { setImmediate: tick } = require('node:timers/promises')
+const secretsOver = require('./secrets-fixture.cjs')
+const tick = secretsOver.settle
 const ts = require('typescript')
 
 function compile(name, expose = '') {
@@ -129,7 +130,8 @@ test('macOS access pauses push delivery without unregistering sites', async () =
     show() {}
     close() { removed.push(this.id) }
   }
-  const electron = { app: { getPath: () => '/fixture', isPackaged: false }, Notification, safeStorage: { isEncryptionAvailable: () => true, encryptString: Buffer.from, decryptString: String } }
+  const electron = { app: { getPath: () => '/fixture', isPackaged: false }, Notification }
+  const secrets = secretsOver({ isEncryptionAvailable: () => true, encryptString: Buffer.from, decryptString: String })
   const disk = new Map()
   const files = {
     mkdirSync() {}, rmSync: path => disk.delete(path), readFileSync: path => disk.get(path), writeFileSync: (path, data) => disk.set(path, data),
@@ -140,13 +142,13 @@ test('macOS access pauses push delivery without unregistering sites', async () =
     }
   }
   const subscriptions = pushSubscriptions({
-    electron, 'node:crypto': require('node:crypto'), 'node:fs': files, 'node:path': require('node:path'), './vaultIsolation': { isolatedTestVault: false },
+    electron, 'node:crypto': require('node:crypto'), 'node:fs': files, 'node:path': require('node:path'), './secrets': secrets, './vaultIsolation': { isolatedTestVault: false },
     './chromiumPushTransport': { ChromiumPushTransport },
     './chromiumPushProtocol': { instanceID: () => 'instance', validEndpoint: () => true, validIdentity: () => true, validInstance: () => true, subtype: (...parts) => parts.join() }
   })
   const mocks = {
     electron, 'node:path': require('node:path'), 'node:fs': files, 'node:crypto': require('node:crypto'), 'node:v8': require('node:v8'),
-    './vaultIsolation': { isolatedTestVault: false }, './webPushSubscriptions': subscriptions
+    './secrets': secrets, './vaultIsolation': { isolatedTestVault: false }, './webPushSubscriptions': subscriptions
   }
   const web = notifications(mocks)
   const { calls, activate, access } = boot(web)
@@ -183,7 +185,7 @@ test('macOS access pauses push delivery without unregistering sites', async () =
   }
   // A site decision while access is off still removes that site only.
   blocked.add('https://second.example.test')
-  web.refreshWebNotifications(session, 'system-off', ['https://second.example.test'])
+  await web.refreshWebNotifications(session, 'system-off', ['https://second.example.test'])
   assert.deepEqual(client.removed, [saved[1].endpoint.split('/').at(-1)])
   blocked.clear()
   await system('granted')
@@ -257,7 +259,7 @@ test('activation retries only unfinished history without rebroadcasting permissi
         }
       }
     },
-    'node:path': require('node:path'),
+    'node:path': require('node:path'), './secrets': secretsOver({}),
     './webPushSubscriptions': { PushSubscriptions: class { start() {} clear() {} dispose() {} } }
   }, timers)
   const { calls, updates, activate } = boot(web)
@@ -543,6 +545,7 @@ test('site deletion or revoke and regrant between worker resolution and handoff 
     'node:path': require('node:path'),
     'node:v8': require('node:v8'),
     'node:crypto': require('node:crypto'),
+    './secrets': secretsOver({}),
     './webPushSubscriptions': { PushSubscriptions: class { start() {} clear() {} dispose() {} } }
   }, timers)
   const scope = 'https://work.example.test/'

@@ -1,6 +1,6 @@
 # Install the OpenArc beta on macOS
 
-This free, open-source preview is for testers. The app and disk images have **ad-hoc signatures**. Apple has not verified the developer or notarized these downloads, and the bundled Chromium can be several weeks behind Chrome’s security updates. Use a fully patched browser for banking and other sensitive accounts.
+This free, open-source preview is for testers. The app and disk images have **ad-hoc signatures**. Apple has not verified the developer or notarized these downloads.
 
 ## Choose and check your download
 
@@ -19,6 +19,8 @@ This free, open-source preview is for testers. The app and disk images have **ad
 
 In a regular window, choose **Settings → General → Import from another browser**. Select **ArcMod** for ArcMod Spaces and tabs. Repeat imports merge matching Spaces within a profile. Review the profile matches and choose whether to copy cookies, saved passwords and website data. Close the source browser first. Retry any skipped sites before restarting OpenArc. Check the destination profile before importing files separately.
 
+On macOS 27, importing from Chrome, Brave or Edge first asks for access to that browser’s folder. Keep the folder open and click **Allow Access**.
+
 For **Site settings…**, get the latest exporter, select display preferences on each site and import the resulting JSON files. Open or reload each site before quitting to apply temporary settings to the first matching tab. The optional theme cookie carries only a light, dark or system choice. You’ll need to sign in again. Keep using your passkey provider or register a new passkey with the site. The [import guide](docs/guide.md#import-from-another-browser) in the source archive has the details.
 
 ### If macOS cannot verify the developer
@@ -28,6 +30,26 @@ For **Site settings…**, get the latest exporter, select display preferences on
 1. Dismiss the warning with **Done**. Open **System Settings → Privacy & Security** and scroll to **Security**.
 2. Match the blocked item to the file you just opened. The first warning may name the DMG and the second may name **OpenArc.app**. Choose **Open Anyway** only for that item, confirm its name again and enter your Mac login password. The button is available for about an hour after macOS blocks the file. If it’s missing, open the file again.
 3. Continue from the step where macOS stopped you. If the other file gets its own warning, check that item separately. Keep Gatekeeper enabled. If the exception is unavailable, stop and consult [Apple’s first-open instructions](https://support.apple.com/en-us/102445). Managed Macs may restrict these choices.
+
+### Install with one Terminal command instead
+
+The command under **Install** in the README downloads, checks, installs and opens OpenArc in one step. For a DMG someone sent you, use the line below.
+
+If you trust the download and its checksum matches, leave the DMG in Downloads without opening it and paste this line into Terminal:
+
+```bash
+(a=Intel; [ "$(sysctl -in hw.optional.arm64)" = 1 ] && a=Apple-Silicon; d=$(ls -t ~/Downloads/OpenArc-*-$a*.dmg | head -1); m=$(mktemp -d); n=/Applications/.OpenArc-new.app; if pgrep -xq OpenArc; then echo "Quit OpenArc, then run this again."; else xattr -d com.apple.quarantine "$d" 2>/dev/null; hdiutil attach "$d" -nobrowse -readonly -quiet -mountpoint "$m" && { rm -rf $n; ditto "$m/OpenArc.app" $n && rm -rf /Applications/OpenArc.app && mv $n /Applications/OpenArc.app && open /Applications/OpenArc.app; hdiutil detach "$m" -quiet; } || echo "OpenArc was not installed. Check that its DMG is in Downloads."; fi)
+```
+
+It picks the newest OpenArc DMG for your Mac’s processor, clears the download mark from that file, copies OpenArc into **Applications** and opens it. Neither the DMG nor the app shows the verification warning, and Gatekeeper stays on for everything else.
+
+Use it for updates too. It replaces the app and keeps your browser data. If OpenArc is open, it asks you to quit first and changes nothing. macOS can ask to let Terminal use your Downloads folder or manage apps, and OpenArc still asks for Keychain access.
+
+If you already dragged OpenArc into Applications, this shorter line is enough:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/OpenArc.app && open /Applications/OpenArc.app
+```
 
 ## Updates and limitations
 
@@ -43,4 +65,4 @@ If you deny the Keychain request, OpenArc stops before it loads your profiles. C
 
 OpenArc receives Google Web Push itself, without a separate browser. Allow notifications for OpenArc in macOS and for the sites you choose. Keep OpenArc running to receive messages after closing a site's last tab. Incognito keeps notifications off.
 
-The beta omits production Widevine signing. Protected playback may vary. The iCloud Passwords helper requires Developer ID signing. [PRIVACY.md](PRIVACY.md) in the source archive lists the services OpenArc contacts. To review or build the code, download the matching source archive and start with its README and license.
+The beta omits production Widevine signing. Netflix and Prime Video have been tested and work, but other protected video may not play. The iCloud Passwords helper requires Developer ID signing. [PRIVACY.md](PRIVACY.md) in the source archive lists the services OpenArc contacts. To review or build the code, download the matching source archive and start with its README and license.

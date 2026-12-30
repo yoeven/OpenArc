@@ -410,7 +410,7 @@ module.exports = async (req, dir, autopushPort, firebaseSdk, site, receiver, goo
   const state = await invoke('state.get')
   if (Object.keys(state.tabs).length || state.profiles.length !== 1) throw Error('Expected an empty profile')
   const vault = new Map()
-  const storage = Object.fromEntries(['isEncryptionAvailable', 'encryptString', 'decryptString'].map(key => [key, safeStorage[key]]))
+  const storage = Object.fromEntries(['encryptStringAsync', 'decryptStringAsync'].map(key => [key, safeStorage[key]]))
   const close = Notification.prototype.close
   if (site && (autopushPort || firebaseSdk || !Object.hasOwn(require('./push-sites.cjs').sites, site))) throw Error('Unexpected public test configuration')
   if (receiver && !require('./push-sites.cjs').sites[site]?.button) throw Error('Expected one public push demo')
@@ -422,16 +422,15 @@ module.exports = async (req, dir, autopushPort, firebaseSdk, site, receiver, goo
     if (googlePush) process.env.OA_TEST_PUSH_ROUTE = 'google'
     else process.env.OA_TEST_PUSH_URL = autopushPort ? 'ws://127.0.0.1:' + autopushPort + '/' : relay.url
     Notification.prototype.close = () => {}
-    safeStorage.isEncryptionAvailable = () => true
-    safeStorage.encryptString = text => {
+    safeStorage.encryptStringAsync = async text => {
       const token = crypto.randomBytes(32)
       vault.set(token.toString('hex'), text)
       return token
     }
-    safeStorage.decryptString = bytes => {
+    safeStorage.decryptStringAsync = async bytes => {
       const token = Buffer.from(bytes).toString('hex')
       if (!vault.has(token)) throw Error('Unexpected vault token')
-      return vault.get(token)
+      return { result: vault.get(token), shouldReEncrypt: false }
     }
     const checks = {}
     if (site) return await require('./push-sites.cjs').run({ req, dir, site, relay, invoke, until, posted, receiver, googlePush })

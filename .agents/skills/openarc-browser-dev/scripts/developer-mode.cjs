@@ -1,4 +1,6 @@
 // Run with main-eval.mjs in a fresh, desktop-level OpenArc process.
+const menuKey = require('./menu-key.cjs')
+
 module.exports = async (req, dir) => {
   const { app, BaseWindow, webContents, Menu, clipboard, nativeImage } = req('electron')
   if (!app.commandLine.hasSwitch('user-data-dir') || !process.env.OA_TEST_WINDOW) throw Error('must isolate')
@@ -56,6 +58,7 @@ module.exports = async (req, dir) => {
     wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
     await delay(320)
   }
+  const pageLeft = accelerator => menuKey(Menu, accelerator, BaseWindow.getAllWindows().find(w => w.contentView.children.some(v => v.webContents === shell)))
   const edit = () => bar('(() => {const e=document.activeElement;return [e.value,e.selectionStart,e.selectionEnd,document.querySelectorAll("[data-cmd-index]").length]})()')
   const errors = () => js('document.querySelector(\'button[title="Toggle Console"]\')?.innerText')
   try {
@@ -387,12 +390,15 @@ module.exports = async (req, dir) => {
     await act('command.run', { id: 'devtools.toggle' })
     await waitForTools('close before reopening')
     await key(wc, 'I', ['meta', 'alt'])
+    pageLeft('CmdOrCtrl+Alt+I')
     checks.rememberDock = await waitForTools('reopen docked', frontend => frontend !== inspector && bottom(frontend))
     await dock('undocked')
     checks.undock = await waitForTools('undock', frontend => frontend.executeJavaScript("document.body?.classList.contains('undocked') && !document.body.classList.contains('bottom')"))
     await act('command.run', { id: 'devtools.toggle' })
     checks.close = await waitForTools('close')
     await key(wc, 'D', ['control'])
+    pageLeft('Ctrl+D')
+    await delay(320)
     checks.disable = !(await text())
     const other = await act('tab.new', { url: base.replace('localhost', '127.0.0.1') + '/alt' })
     await delay(550)
@@ -401,6 +407,8 @@ module.exports = async (req, dir) => {
     await delay(350)
     checks.retained = !(await text())
     await key(wc, 'D', ['control'])
+    pageLeft('Ctrl+D')
+    await delay(320)
     checks.enable = (await text()) === wc.getURL()
     await act('sidebar.toggle')
     await delay(550)

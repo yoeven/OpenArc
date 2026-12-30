@@ -359,26 +359,13 @@ module.exports = async (req, dir) => {
   await renameElsewhere(initial.profiles[0].name)
   await ready('!!' + button(initial.profiles[0].name))
   await load(base + 'help', 'OpenArc')
-  await load('openarc://settings/#icon', 'Changes the OpenArc icon shown in the Dock.')
-  const fs = req('node:fs')
-  const dockIcon = app.getPath('userData') + '/dock-icon.png'
-  const pixels = file => req('electron').nativeImage.createFromPath(file).toBitmap()
-  const current = '[...document.querySelectorAll("button")].find(b => b.textContent.includes("Current Icon"))?.textContent'
-  checks.defaultIcon = (await state()).settings.dockIcon === null && await run(current + '?.startsWith("Hologram")') &&
-    await run('[...document.querySelectorAll("img")].length === 2 && [...document.querySelectorAll("img")].every(i => i.complete && i.naturalWidth === 1024)')
-  await shot('icon-pane')
-  await click(button('Classic'))
-  await until(async () => (await state()).settings.dockIcon === 'classic' && fs.existsSync(dockIcon), 'Classic icon')
-  // The canvas rounds colors in the translucent glass.
-  const [saved, source] = [pixels(dockIcon), pixels(req('node:path').resolve(__dirname, '../../../../build/icon-classic.png'))]
-  samples.iconDifference = saved.length && saved.length === source.length ? saved.reduce((most, value, i) => Math.max(most, Math.abs(value - source[i])), 0) : null
-  checks.classicIcon = samples.iconDifference !== null && samples.iconDifference <= 2 && await run(current + '?.startsWith("Classic")')
-  await click(button('Hologram'))
-  await until(async () => (await state()).settings.dockIcon === null, 'default icon')
-  checks.restoredIcon = !fs.existsSync(dockIcon) && await run(current + '?.startsWith("Hologram")')
+  // The app has one icon. An old link to the removed pane opens General.
+  await load('openarc://settings/#icon', 'General')
+  checks.oneIcon = !await run('!!' + button('Icon', '.drag button')) && await run('document.title === "General"')
+  await click(button('Profiles', '.drag button'))
   checks.profileSizing = await noOverflow('#root')
   await shot('profiles')
-  for (const pane of ['Links', 'Shortcuts', 'Icon', 'Advanced', 'General']) {
+  for (const pane of ['Links', 'Shortcuts', 'Advanced', 'General']) {
     await click(button(pane, '.drag button'))
     checks['fits.' + pane] = await noOverflow('#root')
     // Keyboard focus on a pop-up menu needs a visible ring.

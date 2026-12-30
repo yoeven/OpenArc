@@ -15,6 +15,14 @@ export const IMPORT_NAMES: Record<Source, string> = { arc: 'Arc', arcmod: 'ArcMo
 export const IMPORT_SOURCES = Object.keys(IMPORT_NAMES) as Source[]
 export const isArcSource = (source: string | undefined): boolean => source === 'arc' || source === 'arcmod'
 export const supportsPrivateImport = (source: string | undefined): boolean => !!source && source !== 'safari'
+/** Everything a source offers without choosing first. */
+export const defaultKinds = (source: Source): ImportKind[] => source === 'safari'
+  ? ['bookmarks', 'history']
+  : ['bookmarks', isArcSource(source) ? 'settings' : 'tabs', 'history', 'cookies', 'siteData', 'passwords']
+/** Where a single browser profile's data goes. Arc and ArcMod bring their own Spaces. */
+export const importPlaces = (source: Source | undefined): string => source === 'safari'
+  ? 'Bookmarks become pinned tabs in your current Space.'
+  : 'Bookmarks become pinned tabs in your current Space, and open tabs go into Today.'
 export const hasPrivateKinds = (what: readonly ImportKind[]): boolean => what.some(k => k === 'cookies' || k === 'siteData' || k === 'passwords')
 export const SPACE_MERGE = 'Matching Spaces merge without replacing your edits.'
 export const IMPORT_LIMITS = 'Nothing in your other browser is changed. Passkeys stay with your password manager or macOS.'
@@ -30,6 +38,7 @@ export function importSummary(source: Source, name: string, what: readonly Impor
       items.push(count(res.spaces, 'new Space'), count(res.mergedSpaces, 'merged Space'), count(res.bookmarks, 'pinned tab or favorite', 'pinned tabs and favorites'), count(res.tabs, 'Today tab'))
     } else items.push(count(res.bookmarks, 'bookmark'))
   }
+  if (!arc && what.includes('tabs')) items.push(count(res.tabs, 'open tab'))
   if (what.includes('history')) items.push(count(res.history, 'history entry', 'history entries'))
   if (arc && what.includes('archive')) items.push(count(res.archivedTabs, 'archived tab'))
   if (arc && what.includes('extensions')) items.push(count(res.extensions, 'extension'))
@@ -125,6 +134,8 @@ export function useImportProfiles(importing: boolean, completed: string[] = [], 
       key = `${source}:${selected.id}`
       name = `${choice.name} · ${selected.name}`
     } else if (source === 'chrome' || source === 'edge' || source === 'brave') {
+      const access = await invoke('app.importAccess', { source })
+      if (!access.granted) return report({ bookmarks: 0, history: 0, error: access.error ?? `OpenArc couldn’t read ${name}’s data.` })
       const profiles = await invoke('app.importProfiles', { source })
       if (!profiles.length) return report({ bookmarks: 0, history: 0, error: `No local bookmarks or history were found for ${name}.` })
       if (profiles.length > 1 || profiles[0].id !== 'Default' || done(source, 'Default')) {
@@ -293,10 +304,18 @@ export function ImportConfirmPanel({ picker, hideHeading, flat }: { picker: Retu
       detail: arc
         ? `${count(preview.spaces, 'Space')}, ${count(preview.bookmarks, 'pinned tab or favorite', 'pinned tabs and favorites')}, ${count(preview.tabs, 'Today tab')}`
         : source === 'safari'
-          ? (preview.bookmarks ? 'Safari bookmarks. Reading List is not included.' : 'No Safari bookmarks found')
-          : count(preview.bookmarks, 'bookmark'),
-      available: !!(preview.spaces || preview.bookmarks || preview.tabs)
+          ? (preview.bookmarks ? 'Added as pinned tabs and folders. Reading List is not included.' : 'No Safari bookmarks found')
+          : preview.bookmarks ? `${count(preview.bookmarks, 'bookmark')}, added as pinned tabs and folders` : 'No bookmarks found',
+      available: !!(preview.spaces || preview.bookmarks || (arc && preview.tabs))
     },
+    ...(chromium && !arc ? [{
+      kind: 'tabs' as const,
+      label: 'Open tabs',
+      detail: preview.tabsLocked
+        ? `Added to Today. macOS asks for “${preview.keychainLabel ?? name}” in Keychain to read them.`
+        : preview.tabs ? `${count(preview.tabs, 'tab')}, added to Today. Pinned ones stay pinned.` : 'No open tabs found',
+      available: !!(preview.tabs || preview.tabsLocked)
+    }] : []),
     {
       kind: 'history',
       label: 'Browsing history',
@@ -418,9 +437,9 @@ export function ImportConfirmPanel({ picker, hideHeading, flat }: { picker: Retu
           <strong>{IMPORT_NAMES[source]} is open.</strong> {quittingSource ? `Waiting for ${IMPORT_NAMES[source]} to close… If it asks whether to quit, say yes.` : `Closing ${IMPORT_NAMES[source]} first gives the cleanest copy of website data.`}
         </p>
       )}
-      {(wantCookies || wantPasswords) && preview.keychainLabel && !preview.sourceRunning && (
+      {(wantCookies || wantPasswords || (preview.tabsLocked && what.includes('tabs'))) && preview.keychainLabel && !preview.sourceRunning && (
         <p className="text-[11.5px] leading-[15px] opacity-70">
-          Keychain prompt: choose Allow or Always Allow for “{preview.keychainLabel}” to unlock your saved logins.
+          Keychain prompt: choose Allow or Always Allow for “{preview.keychainLabel}” to unlock your data.
         </p>
       )}
       {preview.error && (

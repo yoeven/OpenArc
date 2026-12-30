@@ -1,4 +1,6 @@
 // Run from main-eval in a fresh bg-instance. All links, menus and moves stay inside this fixture.
+const menuKey = require('./menu-key.cjs')
+
 module.exports = async (req, dir) => {
   const { app, BaseWindow, Menu, webContents } = req('electron')
   if (app.isPackaged || !app.commandLine.hasSwitch('user-data-dir') || !app.commandLine.hasSwitch('use-mock-keychain') || !app.commandLine.hasSwitch('oa-isolated-test') || !process.env.OA_TEST_WINDOW) throw Error('Requires an isolated development profile')
@@ -127,7 +129,10 @@ module.exports = async (req, dir) => {
     ls.debugger.detach()
     checks.lightSurfaces = samples.light === '240,240,240,240'
     checks.darkSurfaces = samples.dark === '26,26,26,26'
-    const choose = () => lp.emit('before-input-event', { preventDefault() {} }, { type: 'keyDown', code: 'KeyO', key: 'O', shift: true, meta: true })
+    const choose = () => {
+      lp.emit('before-input-event', { preventDefault: () => { throw Error('The page never got the key') } }, { type: 'keyDown', code: 'KeyO', key: 'O', shift: true, meta: true })
+      menuKey(Menu, 'CmdOrCtrl+Shift+O', little)
+    }
     choose()
     await wait(250)
     const picker = ui('overlay', little.id)

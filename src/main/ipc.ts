@@ -14,7 +14,6 @@ import { lstat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { extensionUiFor, pinnedBadges } from './extensionApis'
-import { applyDockIcon } from './dock'
 import { toggleDevTools } from './devtools'
 import { GLOBAL_SWITCHES, type ActionMap, type ActionName, type SearchProvider } from '@shared/actions'
 import { folderPreviews, selectionSpaceId } from '@shared/sidebar'
@@ -52,7 +51,7 @@ import { clearWebNotifications, notificationClientForFrame } from './webNotifica
 import { planSidebarMove, runCommand, setDefaultBrowser, setDispatcher, spaceProfileMenu, stepTabs } from './commands'
 import { dropProfileHistory, onHistoryInvalidated, profileHistory } from './history'
 import { canDeleteProfile, removeProfileFiles } from './profileData'
-import { availableSources, importFromBrowser, importProfiles, previewBrowserImport, quitImportSource, retryStorageImport } from './importers'
+import { availableSources, importFromBrowser, importProfiles, previewBrowserImport, quitImportSource, requestImportAccess, retryStorageImport } from './importers'
 import { dropImportedStorage, latestImportBackup } from './storageImport'
 import { isolatedTestVault } from './vaultIsolation'
 import { editPassword, forgetPassword, savedPasswords } from './passwordManager'
@@ -299,7 +298,7 @@ function tabTitle(t: Tab): string {
   return t.customTitle || t.title || hostOf(t.url) || 'New Tab'
 }
 
-// ArcMod groups repeat visits to the same named document even when a site changes its URL.
+// Arc groups repeat visits to the same named document even when a site changes its URL.
 const documentHosts = new Set(['figma.com', 'maps.google.com', 'notion.so', 'app.notion.com', 'zoom.us', 'opentable.com', 'zillow.com', 'github.com', 'app.mode.com', 'console.cloud.google.com'])
 
 function documentKey(url: string, title: string): string | undefined {
@@ -1053,18 +1052,29 @@ const handlers: Handlers = {
     if (profile && profile.archiveAfter !== archiveAfter) store.update(() => { profile.archiveAfter = archiveAfter })
   },
   'profile.delete': async ({ profileId }, ctx) => {
-    const profile = store.state.profiles.find(p => p.id === profileId)
-    if (!profile || profile === store.state.profiles[0] || ctx.win?.kind === 'incognito' || !ctx.sender.session.isPersistent()) return
-    if (Object.values(store.state.windows).some(w => w.kind === 'incognito' && w.profileId === profileId)) return 'incognito'
-    if (!canDeleteProfile(profile, store.state.profiles)) return 'storage'
-    if (store.state.downloads.some(d => d.profileId === profileId && (d.state === 'progressing' || d.state === 'paused' || d.canResume || downloadItem(d.id)))) return 'downloads'
+    const ready = () => {
+      const profile = store.state.profiles.find(p => p.id === profileId)
+      if (!profile || profile === store.state.profiles[0] || ctx.win?.kind === 'incognito' || !ctx.sender.session.isPersistent()) return 'unavailable'
+      if (Object.values(store.state.windows).some(w => w.kind === 'incognito' && w.profileId === profileId)) return 'incognito'
+      if (!canDeleteProfile(profile, store.state.profiles)) return 'storage'
+      if (store.state.downloads.some(d => d.profileId === profileId && (d.state === 'progressing' || d.state === 'paused' || d.canResume || downloadItem(d.id)))) return 'downloads'
+      try {
+        return hasProfilePasskeys(profileId) ? 'passkeys' : 'ready'
+      } catch {
+        return 'vault'
+      }
+    }
+    let state: ReturnType<typeof ready> = ready()
     try {
-      if (hasProfilePasskeys(profileId)) return 'passkeys'
-      removeProfileAutofill(profileId)
-      cancelProfilePasskeys(profileId)
+      if (state === 'ready') await removeProfileAutofill(profileId)
     } catch {
       return 'vault'
     }
+    // Autofill waits for its turn. Everything from here to the deletion happens at once.
+    if (state === 'ready') state = ready()
+    if (state === 'unavailable') return
+    if (state !== 'ready') return state
+    cancelProfilePasskeys(profileId)
     const fallback = store.state.profiles[0].id
     for (const sp of store.state.spaces.filter((s) => s.profileId === profileId)) handlers['space.update']!({ spaceId: sp.id, profileId: fallback }, { sender: null as never, win: null })
     for (const w of windows.all()) {
@@ -1582,6 +1592,10 @@ const handlers: Handlers = {
     if (ctx.win?.kind === 'incognito' || !ctx.sender.session.isPersistent()) return []
     return availableSources()
   },
+  'app.importAccess': ({ source }, ctx) => {
+    if (ctx.win?.kind === 'incognito' || !ctx.sender.session.isPersistent()) return { granted: false, error: 'Open a regular window to import browser data.' }
+    return requestImportAccess(source, settingsSheet(ctx)?.parent ?? ctx.win?.win)
+  },
   'app.importProfiles': ({ source }, ctx) => {
     if (ctx.win?.kind === 'incognito' || !ctx.sender.session.isPersistent()) return []
     return importProfiles(source)
@@ -1675,10 +1689,6 @@ const handlers: Handlers = {
     return target ? forgetPassword(target, id) : false
   },
   'app.checkForUpdates': () => checkForUpdates(true),
-  'app.setDockIcon': ({ id, dataUrl }) => {
-    store.update((st) => (st.settings.dockIcon = id))
-    applyDockIcon(dataUrl)
-  },
   'app.exportData': async (_p, ctx) => {
     if (ctx.win?.kind === 'incognito' || !ctx.sender.session.isPersistent()) return false
     const sheet = settingsSheet(ctx)
@@ -1706,7 +1716,7 @@ const handlers: Handlers = {
     if (storages.length) await ses.clearStorageData({ storages })
     if (what.includes('siteData')) {
       forgetLocalStorage(ses)
-      clearWebNotifications(ses)
+      await clearWebNotifications(ses)
     }
     if (what.includes('cookies')) await ses.clearAuthCache()
     if (what.includes('siteData')) await dropImportedStorage(profileId)
@@ -1751,7 +1761,7 @@ const handlers: Handlers = {
       frameGap: undefined, frameRadius: undefined, swipeThreshold: undefined, translateNeverLanguages: undefined
     }
     // Leave personal choices untouched even if they change while network settings apply.
-    for (const key of ['onboarded', 'promptedDefaultBrowser', 'shortcuts', 'dockIcon', 'defaultExtensionsInstalled', 'pinnedExtensions',
+    for (const key of ['onboarded', 'promptedDefaultBrowser', 'shortcuts', 'defaultExtensionsInstalled', 'pinnedExtensions',
       'linkRouting', 'openExternalLinksInLittleArc', 'archiveAfter', 'archiveLittleArcsAfter', 'passwordOffers', 'passwordSuggestions', 'autofillCardAuth', 'autofillCards', 'autofillAddresses'] as const) delete reset[key]
     await handlers['settings.update']!(reset, ctx)
     if (session) {
@@ -1936,9 +1946,9 @@ const handlers: Handlers = {
     const owner = vaultProfile(ctx, profileId)
     return owner ? listPasskeys(owner) : []
   },
-  'passkey.delete': ({ id }, ctx) => {
+  'passkey.delete': async ({ id }, ctx) => {
     const owner = vaultProfile(ctx)
-    if (owner && listPasskeys(owner).some((p) => p.id === id)) deletePasskey(id)
+    if (owner && listPasskeys(owner).some((p) => p.id === id)) await deletePasskey(id)
   },
 
   'autofill.pick': ({ index }, ctx) => void (ctx.win?.hudView('autofill')?.webContents === ctx.sender && autofillPick(ctx.win, index)),
@@ -1951,25 +1961,25 @@ const handlers: Handlers = {
     const owner = vaultProfile(ctx, profileId)
     return owner ? listAddresses(owner) : []
   },
-  'autofill.saveAddress': (address, ctx) => {
+  'autofill.saveAddress': async (address, ctx) => {
     const owner = vaultProfile(ctx, address.profileId)
-    if (owner && (!address.id || listAddresses(owner).some((a) => a.id === address.id))) saveAddress({ ...address, profileId: owner })
+    if (owner && (!address.id || listAddresses(owner).some((a) => a.id === address.id))) await saveAddress({ ...address, profileId: owner })
   },
-  'autofill.deleteAddress': ({ id }, ctx) => {
+  'autofill.deleteAddress': async ({ id }, ctx) => {
     const owner = vaultProfile(ctx)
-    if (owner && listAddresses(owner).some((a) => a.id === id)) deleteAddress(id)
+    if (owner && listAddresses(owner).some((a) => a.id === id)) await deleteAddress(id)
   },
   'autofill.cards': ({ profileId }, ctx) => {
     const owner = vaultProfile(ctx, profileId)
     return owner ? listCards(owner) : []
   },
-  'autofill.saveCard': (card, ctx) => {
+  'autofill.saveCard': async (card, ctx) => {
     const owner = vaultProfile(ctx, card.profileId)
-    if (owner && (!card.id || listCards(owner).some((c) => c.id === card.id))) saveCard({ ...card, profileId: owner })
+    if (owner && (!card.id || listCards(owner).some((c) => c.id === card.id))) await saveCard({ ...card, profileId: owner })
   },
-  'autofill.deleteCard': ({ id }, ctx) => {
+  'autofill.deleteCard': async ({ id }, ctx) => {
     const owner = vaultProfile(ctx)
-    if (owner && listCards(owner).some((c) => c.id === id)) deleteCard(id)
+    if (owner && listCards(owner).some((c) => c.id === id)) await deleteCard(id)
   },
   'site.certificate': ({ tabId, overlayId }, ctx) => {
     if (pageToolTarget(ctx, 'siteControls', tabId, overlayId)) return showSiteCertificate(requireWin(ctx), tabId)

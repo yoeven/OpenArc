@@ -12,7 +12,6 @@ let encrypt = false,
 const mocks = {
   electron: {
     app: { getPath: () => root },
-    safeStorage: { isEncryptionAvailable: () => encrypt, encryptString: (s) => Buffer.from('synthetic-ciphertext'), decryptString: () => '' },
     systemPreferences: { canPromptTouchID: () => touch },
     dialog: {
       showMessageBox: (o) => {
@@ -28,6 +27,7 @@ const mocks = {
     }
   },
   './store': { uid: () => String(Math.random()), store: { state: { settings: { passkeysEnabled: true } } } },
+  './secrets': require('./secrets-fixture.cjs')({ isEncryptionAvailable: () => encrypt, encryptString: () => Buffer.from('synthetic-ciphertext'), decryptString: () => '' }),
   './paths': { isDev: false },
   './tabs': { tabs: { tabForWebContents: () => ({}) } }
 }
@@ -43,13 +43,13 @@ async function run() {
   mocks['@shared/internalPages'] = load('shared/internalPages')
   const pass = load('main/passkeys', 'export {sealKey,validRpId}'),
     auto = load('main/autofill', 'export {seal,securePaymentFrame}')
-  assert.throws(() => pass.sealKey('synthetic'), /Keychain/)
-  assert.throws(() => auto.seal('synthetic'), /Keychain/)
-  assert(!pass.vaultAvailable())
+  await assert.rejects(pass.sealKey('synthetic'), /Keychain/)
+  await assert.rejects(auto.seal('synthetic'), /Keychain/)
+  assert(!await pass.vaultAvailable())
   encrypt = true
-  assert(!pass.vaultAvailable())
-  assert(pass.sealKey('synthetic').encrypted)
-  assert(auto.seal('synthetic').encrypted)
+  assert(!await pass.vaultAvailable())
+  assert((await pass.sealKey('synthetic')).encrypted)
+  assert((await auto.seal('synthetic')).encrypted)
   assert(!pass.validRpId('shop.site.github.io', 'github.io'))
   assert(pass.validRpId('shop.site.github.io', 'site.github.io'))
   assert(!pass.validRpId('test.co.uk', 'co.uk'))

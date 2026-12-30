@@ -16,17 +16,17 @@ const buildInputs = Object.freeze([
   'build/check-engine.cjs', 'build/entitlements.mac.plist', 'build/entitlements.cdm.plist', 'build/mac-sign.cjs',
   'build/vmp-sign.cjs', 'build/vmp-verify.cjs', 'build/push-config.cjs', 'build/notices.cjs', 'build/repository.cjs',
   'BETA.md', 'build/beta.cjs', 'build/release.cjs', 'build/standalone.cjs', 'build/zip-check.cjs', 'build/archive-check.cjs', 'build/publish-release.cjs',
-  ...['Chromium', 'PublicSuffix', 'Unicode', 'chrome-types', 'electron-chrome-web-store', 'http_ece', 'lazy-val'].map(name => 'build/licenses/' + name + '.txt')
+  ...['Chromium', 'GPL-3.0', 'PublicSuffix', 'Unicode', 'chrome-types', 'electron-chrome-web-store', 'http_ece', 'lazy-val'].map(name => 'build/licenses/' + name + '.txt')
 ])
 
 const files = new Set([
   ...appearanceFiles,
   '.agents/skills/openarc-browser-dev/scripts/soak-energy.c',
   '.github/workflows/ci.yml', '.github/workflows/dmg.yml', '.gitignore', 'AGENTS.md', 'BETA.md', 'BROWSER_JOURNEYS.md', 'CHANGELOG.md', 'CLAUDE.md', 'LICENSE', 'PERMISSION_COVERAGE.md', 'PRIVACY.md', 'PRODUCTION_REVIEW.md', 'README.md', 'SECURITY.md',
-  'docs/guide.md', 'docs/safe-browsing.md', 'docs/development.md', 'docs/web-push.md', 'docs/distribution.md',
+  'docs/banner.png', 'docs/guide.md', 'docs/safe-browsing.md', 'docs/development.md', 'docs/web-push.md', 'docs/distribution.md',
   'deploy/push/README.md', 'deploy/push/render.cjs', 'deploy/push/preflight.cjs',
   'electron-builder.yml', 'electron.vite.config.ts', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', 'tsconfig.node.json', 'tsconfig.web.json',
-  'build/icon.png', 'build/icon-classic.png', 'build/icon.icns', 'build/icon-artwork.md', 'build/entitlements.mac.plist', 'build/entitlements.cdm.plist',
+  'build/icon.png', 'build/icon.icns', 'build/dmg-background.tiff', 'build/icon-artwork.md', 'build/entitlements.mac.plist', 'build/entitlements.cdm.plist',
   'native/windows.m', 'reference/design-tokens.md', 'resources/OpenArc.sdef', 'resources/native/openarc-windows.node'
 ])
 const approved = [
@@ -65,7 +65,7 @@ function sourceSnapshot(path) {
   const root = realpathSync(path)
   const names = checkSource(root).sort()
   for (const name of [...buildInputs, 'LICENSE', 'README.md', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'electron-builder.yml', 'electron.vite.config.ts',
-    'build/privacy.cjs', 'build/source.cjs', 'build/icon-privacy.cjs', 'build/icon.png', 'build/icon-classic.png', 'build/icon.icns',
+    'build/privacy.cjs', 'build/source.cjs', 'build/icon-privacy.cjs', 'build/icon.png', 'build/icon.icns',
     'src/main/index.ts', 'src/preload/tab.ts', 'src/renderer/index.html', 'scripts/build-native.sh', 'native/windows.m', 'resources/native/openarc-windows.node']) {
     if (!names.includes(name)) throw new Error('Missing required source file ' + name)
   }
@@ -76,7 +76,7 @@ function sourceSnapshot(path) {
     if (!names.includes(file)) throw new Error('Missing required source file ' + file)
   }
   const { version, license } = JSON.parse(readFileSync(join(root, 'package.json')))
-  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version) || license !== 'GPL-3.0-only') throw new Error('Review source version and license')
+  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version) || license !== 'MIT') throw new Error('Review source version and license')
   const prefix = 'OpenArc-' + version + '-source'
   // Chromium generates these indexes from the extension's rules.json.
   const inputs = names.filter(name => !name.startsWith('.agents/skills/openarc-browser-dev/scripts/ext-conformance/ext/_metadata/'))

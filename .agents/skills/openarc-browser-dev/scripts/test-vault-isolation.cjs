@@ -16,6 +16,7 @@ function compile(name, extra = '') {
 }
 
 const isolation = compile('vaultIsolation')
+const secrets = compile('secrets')
 const passkeys = compile('passkeys', 'export { sealKey, unsealKey, saveVault }')
 const autofill = compile('autofill', `
   export { seal, unseal, saveVault, currentField, pick }
@@ -45,7 +46,7 @@ async function check(isPackaged, flags, isolated) {
   const deps = {
     electron: {
       app: { isPackaged, commandLine: { hasSwitch: flag => flags.includes(flag) }, getPath: () => '/fixture' },
-      safeStorage: { isEncryptionAvailable: () => record('available'), encryptString: forbidden('encrypt'), decryptString: forbidden('decrypt') },
+      safeStorage: { encryptStringAsync: async text => text === 'check' ? record('available') : forbidden('encrypt')(), decryptStringAsync: forbidden('decrypt') },
       systemPreferences: {
         canPromptTouchID: () => record('biometric'),
         promptTouchID: async () => {
@@ -67,10 +68,11 @@ async function check(isPackaged, flags, isolated) {
     }
   }
   deps['./vaultIsolation'] = isolation(deps)
+  deps['./secrets'] = secrets(deps)
   assert.equal(deps['./vaultIsolation'].isolatedTestVault, isolated)
   const pass = passkeys(deps)
   const auto = autofill(deps)
-  assert.equal(pass.vaultAvailable(), !isolated)
+  assert.equal(await pass.vaultAvailable(), !isolated)
   const card = { id: 'item', profileId: tab.profileId, encrypted: true, number: '' }
   const field = { win, view, tabId: tab.id, profileId: tab.profileId, wcId: wc.id, frame, frameUrl: frame.url, pageUrl: frame.url, kind: 'card', items: [{ kind: 'card', id: card.id }] }
   auto.seed(card, field)
@@ -85,18 +87,18 @@ async function check(isPackaged, flags, isolated) {
     assert.equal(result.ok, false)
     assert.equal(result.name, 'NotAllowedError')
   }
-  assert.throws(() => pass.sealKey(''), /Keychain unavailable/)
-  assert.throws(() => pass.unsealKey({ encrypted: true, privateKey: '' }), /Keychain unavailable/)
-  assert.throws(() => pass.saveVault([{ encrypted: false, privateKey: '' }]), /Keychain unavailable/)
-  assert.throws(() => auto.seal(''), /Keychain access is required/)
-  assert.equal(auto.unseal(card), '')
+  await assert.rejects(pass.sealKey(''), /Keychain unavailable/)
+  await assert.rejects(pass.unsealKey({ encrypted: true, privateKey: '' }), /Keychain unavailable/)
+  await assert.rejects(pass.saveVault([{ encrypted: false, privateKey: '' }]), /Keychain unavailable/)
+  await assert.rejects(auto.seal(''), /Keychain access is required/)
+  assert.equal(await auto.unseal(card), '')
   settings.autofillCardAuth = false
   auto.seed(card, field)
   await auto.pick(0)
   const legacy = { ...card, encrypted: false }
   auto.seed(legacy, null)
-  assert.equal(auto.unseal(legacy), '')
-  assert.throws(() => auto.saveVault(), /Keychain access is required/)
+  assert.equal(await auto.unseal(legacy), '')
+  await assert.rejects(auto.saveVault({ addresses: [], cards: [legacy] }), /Keychain access is required/)
   // Autofill intentionally catches failures. Count attempted calls even when a denial was swallowed.
   assert.deepEqual(calls, [])
 }

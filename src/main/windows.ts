@@ -17,6 +17,7 @@ import { favoriteSpaceId, newTab, restrictSplitSelections, store, tabsIn, uid } 
 import { MAX_RECENT_TABS, regularRecentIds, setWindowSpace } from './tabHistory'
 import { watchShortcuts } from './shortcuts'
 import { pip } from './pip'
+import { setViewBackground, setViewRadius } from './viewLayers'
 import { tabs } from './tabs'
 import { respondToDeviceChooser } from './devices'
 import { passkeyDismissed } from './passkeys'
@@ -52,23 +53,24 @@ const TEST_WINDOW = process.env.OA_TEST_WINDOW
 const HUD_NAMES = ['status', 'toast', 'find', 'swipe', 'autofill'] as const
 type HudName = (typeof HUD_NAMES)[number]
 
-function uiView(view: string, extra: Record<string, string>, session?: Session, load = true): WebContentsView {
-  const v = new WebContentsView({
-    webPreferences: {
-      session,
-      preload: preloadPath('shell'),
-      sandbox: true,
-      contextIsolation: true,
-      backgroundThrottling: false
-    }
-  })
+const uiPreferences = (): Electron.WebPreferences => ({ preload: preloadPath('shell'), sandbox: true, contextIsolation: true, backgroundThrottling: false })
+
+function uiView(view: string, extra: Record<string, string>, session?: Session, load = true, child?: WebContents): WebContentsView {
+  // Electron supplies the WebContents of a window.open child, which already has its preferences but drops the throttling one.
+  const v = new WebContentsView({ ...(child ? { webContents: child } : {}), webPreferences: { session, ...uiPreferences() } })
+  if (child) child.setBackgroundThrottling(false)
   lockUiView(v.webContents)
   if (session) v.webContents.once('devtools-opened', () => retirePrivateUiAfterUse(session))
-  v.setBackgroundColor('#00000000')
+  setViewBackground(v, '#00000000')
   watchShortcuts(v.webContents)
   if (view === 'shell' || view === 'little') listenForBrowserHints(v.webContents)
   if (load) v.webContents.loadURL(uiUrl(view, extra))
   return v
+}
+
+function closeUi(wc: WebContents): void {
+  retireUiView(wc)
+  if (!wc.isDestroyed()) wc.close()
 }
 
 interface Hud {
@@ -124,6 +126,9 @@ export class BrowserWindowController {
   private commandDraftId?: number
   /** HUD views are created on first use; most windows never show a toast or the find bar. */
   private huds = new Map<HudName, Hud>()
+  /** The next HUD's view, already in the overlay's process. */
+  private spareHud?: WebContentsView
+  private openingHud = false
   private prewarmTimer: NodeJS.Timeout | null = null
   private statusTimer: NodeJS.Timeout | null = null
   private statusOwner: { tabId: string; url: string; right?: boolean } | null = null
@@ -317,6 +322,7 @@ export class BrowserWindowController {
       if (this.state) this.onClose(true)
     })
     this.overlay.webContents.on('did-finish-load', () => {
+      void this.openSpareHud()
       if (!this.overlayState || this.overlayUnavailable) return
       this.overlay.webContents.send('overlay', this.overlayState)
       if (this.overlayState.kind !== 'sidebar') this.overlay.webContents.focus()
@@ -751,7 +757,7 @@ export class BrowserWindowController {
       windows.claimView(this, slot.tabId, view)
       if (!this.attached.has(slot.tabId)) {
         if (this.kind === 'main') tabs.refreshThemeSpace(slot.tabId, this.state.activeSpaceId)
-        this.win.contentView.addChildView(view)
+        this.attachPage(view)
         this.attached.set(slot.tabId, view)
         addedPage = true
       }
@@ -773,7 +779,12 @@ export class BrowserWindowController {
   private setViewRadius(view: WebContentsView, radius: number): void {
     if (this.viewRadius.get(view) === radius) return
     this.viewRadius.set(view, radius)
-    view.setBorderRadius(radius)
+    setViewRadius(view, radius)
+  }
+
+  private attachPage(view: WebContentsView): void {
+    if (!this.win.contentView.children.includes(view)) this.viewRadius.delete(view)
+    this.win.contentView.addChildView(view)
   }
 
   private layoutPage(tabId: string, view: WebContentsView, rect: Rect, radius: number): void {
@@ -819,7 +830,7 @@ export class BrowserWindowController {
     const peekId = this.state?.peekTabId
     if (peekId && this.peekRect && !tabs.get(peekId)?.failure && !tabs.get(peekId)?.crashed) {
       const view = tabs.ensureView(peekId)
-      this.win.contentView.addChildView(view)
+      this.attachPage(view)
       this.layoutPage(peekId, view, this.peekRect, PEEK_RADIUS)
       if (this.findTab === peekId) this.positionFind()
       this.attached.set(peekId, view)
@@ -1604,11 +1615,74 @@ export class BrowserWindowController {
   private hud(name: HudName): Hud {
     const existing = this.huds.get(name)
     if (existing) return existing
-    const hud: Hud = { view: uiView('hud', { hud: name, windowId: String(this.id) }, this.privateUi), attached: false, ready: false, queue: [] }
+    const extra = { hud: name, windowId: String(this.id) }
+    const spare = this.spareHud
+    this.spareHud = undefined
+    const hud: Hud = { view: spare ?? uiView('hud', extra, this.privateUi), attached: false, ready: false, queue: [] }
+    hud.view.webContents.once('render-process-gone', () => this.loseHud(name, hud))
+    if (spare) {
+      void spare.webContents.loadURL(uiUrl('hud', extra)).catch(() => undefined)
+      void this.openSpareHud()
+    }
     // HUDs follow the window and Space theme without copying the tab list or archive.
     store.addTarget(hud.view.webContents, { hudWindow: this.id })
     this.huds.set(name, hud)
     return hud
+  }
+
+  /**
+   * A child of the overlay shares its process. On its own each HUD takes about 20 MB, and most windows end up with two or three.
+   * HUDs are needed at once and a child opens asynchronously, so one is kept ready. Private windows keep separate processes.
+   */
+  private async openSpareHud(): Promise<void> {
+    const opener = this.overlay.webContents
+    if (this.privateUi || this.spareHud || this.openingHud || !this.state || opener.isDestroyed()) return
+    this.openingHud = true
+    opener.setWindowOpenHandler(({ url }) => url !== 'about:blank' ? { action: 'deny' } : {
+      action: 'allow',
+      outlivesOpener: true,
+      overrideBrowserWindowOptions: { webPreferences: uiPreferences() },
+      createWindow: options => {
+        const { webContents: child } = options as Electron.BrowserWindowConstructorOptions & { webContents: WebContents }
+        const view = uiView('hud', {}, undefined, false, child)
+        this.spareHud = view
+        child.once('render-process-gone', () => {
+          if (this.spareHud !== view) return
+          this.spareHud = undefined
+          closeUi(child)
+        })
+        return child
+      }
+    })
+    try {
+      await opener.executeJavaScript(`void window.open('about:blank')`)
+    } catch {
+      // A HUD made without a spare gets its own process.
+    } finally {
+      this.openingHud = false
+      if (!opener.isDestroyed()) opener.setWindowOpenHandler(() => ({ action: 'deny' }))
+      if (!this.state) this.closeSpareHud()
+    }
+  }
+
+  private closeSpareHud(): void {
+    const wc = this.spareHud?.webContents
+    this.spareHud = undefined
+    if (wc) closeUi(wc)
+  }
+
+  /** The next use makes a new one. */
+  private loseHud(name: HudName, hud: Hud): void {
+    if (this.huds.get(name) !== hud || !this.state || this.win.isDestroyed()) return
+    clearTimeout(hud.timer)
+    if (name === 'find') this.dismissFind()
+    else if (name === 'swipe') {
+      this.swipeOwner = null
+      this.swipeBounds = ''
+    }
+    this.hideHud(hud, true)
+    this.huds.delete(name)
+    closeUi(hud.view.webContents)
   }
 
   hudReady(name: string, sender: WebContents): void {
@@ -2652,7 +2726,7 @@ export class BrowserWindowController {
       // the window until the preview reaches its final bounds.
       const bounds = round(rect)
       view.setBounds({ ...bounds, x: -bounds.width })
-      this.win.contentView.addChildView(view)
+      this.attachPage(view)
       this.attached.set(tabId, view)
     }
     // A slow document must never hold up either the animation or dismissal.
@@ -2928,6 +3002,7 @@ export class BrowserWindowController {
     )
     if (this.kind === 'incognito') tabs.releaseIncognito(this.id)
     if (this.privateUi) void releasePrivateUi(this.id, this.privateUi, ui)
+    this.closeSpareHud()
     for (const wc of ui) if (!wc.isDestroyed()) wc.close()
   }
 }
@@ -2980,7 +3055,7 @@ class WindowManager {
     return bounds
   }
 
-  /** As in ArcMod: beside an open Little window at its size, or else centered on the pointer at the last size. */
+  /** As in Arc: beside an open Little window at its size, or else centered on the pointer at the last size. */
   private littleBounds(popup: boolean, wanted?: { width?: number; height?: number }): Rect {
     const pointer = screen.getCursorScreenPoint()
     const display = screen.getDisplayNearestPoint(pointer)

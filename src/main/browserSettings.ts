@@ -581,7 +581,7 @@ export async function clearBrowsingData(
     await finishStorageChecks(ses)
     await ses.clearStorageData({ storages: ['cookies', 'localstorage', 'indexdb', 'serviceworkers', 'cachestorage', 'filesystem'] })
     forgetLocalStorage(ses)
-    clearWebNotifications(ses)
+    await clearWebNotifications(ses)
     await ses.clearAuthCache()
   }
   if (opts.cache) await ses.clearCache()
@@ -623,7 +623,7 @@ export async function deleteSite(ses: Session, domain?: string, resetPermissions
   if (domain === undefined) {
     forgetStorageInteraction(ses)
     await ses.clearStorageData()
-    clearWebNotifications(ses)
+    await clearWebNotifications(ses)
     forgetLocalStorage(ses)
     await ses.clearAuthCache()
     if (resetPermissions) {
@@ -666,7 +666,7 @@ export async function deleteSite(ses: Session, domain?: string, resetPermissions
   await ses.clearData({ origins: [...origins], dataTypes: ['localStorage', 'indexedDB', 'fileSystems', 'serviceWorkers', 'backgroundFetch', 'cache'], originMatchingMode: 'origin-in-all-contexts' })
   await Promise.all([...origins].map((origin) => ses.clearStorageData({ origin })))
   forgetLocalStorage(ses, matches)
-  clearWebNotifications(ses, matches)
+  await clearWebNotifications(ses, matches)
   if (resetPermissions) {
     resetSitePermissions(matches, ses)
     resetExceptions?.()

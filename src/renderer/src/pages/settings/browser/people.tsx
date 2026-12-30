@@ -6,7 +6,7 @@ import type { ActionResult, ImportSource } from '@shared/actions'
 import { invoke } from '../../../lib/api'
 import { useStore } from '../../../lib/store'
 import { SpaceIcon } from '../../../components/SpaceIcon'
-import { IMPORT_NAMES, IMPORT_SOURCES, SPACE_MERGE, ImportConfirmPanel, StorageFailures, ImportPrivateData, ImportProfileField, isArcSource, supportsPrivateImport, useImportProfiles, type ImportKind } from '../../../components/ImportProfiles'
+import { IMPORT_NAMES, IMPORT_SOURCES, importPlaces, SPACE_MERGE, ImportConfirmPanel, StorageFailures, ImportPrivateData, ImportProfileField, isArcSource, supportsPrivateImport, useImportProfiles, type ImportKind } from '../../../components/ImportProfiles'
 import { AddressesSubpage, PaymentsSubpage } from './autofill'
 import { Button, CardHeading, Checkbox, Dialog, Empty, Group, Hl, IconButton, openTab, plural, RemoveItem, Row, Select, SEP, Subpage, TextField, ToggleRow, type PageProps } from './kit'
 
@@ -112,6 +112,7 @@ function ImportDialog({ profile, onClose }: { profile: Profile; onClose: () => v
   const privateSupported = supportsPrivateImport(source)
   const [history, setHistory] = useState(true)
   const [bookmarks, setBookmarks] = useState(true)
+  const [openTabs, setOpenTabs] = useState(true)
   const [arcSettings, setArcSettings] = useState(true)
   const [archive, setArchive] = useState(false)
   const [extensions, setExtensions] = useState(false)
@@ -133,6 +134,7 @@ function ImportDialog({ profile, onClose }: { profile: Profile; onClose: () => v
   }, [])
   const what: ImportKind[] = [
     ...(bookmarks ? (['bookmarks'] as const) : []),
+    ...(privateSupported && !arc && openTabs ? (['tabs'] as const) : []),
     ...(history ? (['history'] as const) : []),
     ...(arc && arcSettings ? (['settings'] as const) : []),
     ...(arc && archive ? (['archive'] as const) : []),
@@ -231,6 +233,7 @@ function ImportDialog({ profile, onClose }: { profile: Profile; onClose: () => v
           </div>
           <Checkbox label="Browsing history" value={history} onChange={setHistory} />
           <Checkbox label={arc ? 'Spaces, tabs and favorites' : 'Favorites/Bookmarks'} value={bookmarks} onChange={setBookmarks} />
+          {privateSupported && !arc && <Checkbox label="Open tabs" value={openTabs} onChange={setOpenTabs} />}
           {arc && <Checkbox label="Settings" value={arcSettings} onChange={setArcSettings} />}
           {arc && <Checkbox label="Archived tabs" value={archive} onChange={setArchive} />}
           {arc && <Checkbox label="Extensions from the Chrome Web Store" value={extensions} onChange={setExtensions} />}
@@ -238,7 +241,7 @@ function ImportDialog({ profile, onClose }: { profile: Profile; onClose: () => v
           {privateSupported && <Checkbox label="Website data" value={siteData} onChange={setSiteData} />}
           {privateSupported && <Checkbox label="Saved passwords" value={passwords} onChange={setPasswords} />}
           <p className="pt-2 text-[12px] leading-[18px]" style={{ color: 'var(--cr-text2)' }}>
-            {arc ? `${SPACE_MERGE} Settings include shortcuts.` : 'Bookmarks become a pinned folder in your current Space.'}
+            {arc ? `${SPACE_MERGE} Settings include shortcuts.` : importPlaces(source)}
             {source === 'safari' && ' Safari needs Full Disk Access.'}
           </p>
         </fieldset>

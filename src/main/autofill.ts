@@ -1,4 +1,4 @@
-import { app, ipcMain, safeStorage, systemPreferences, type WebContents, type WebContentsView, type WebFrameMain } from 'electron'
+import { app, ipcMain, systemPreferences, type WebContents, type WebContentsView, type WebFrameMain } from 'electron'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { ADDRESS_FIELDS, cardLabel, cardNetwork, validCardNumber, type AddressField, type AutofillAddress, type AutofillCard, type AutofillField, type AutofillPopup, type AutofillSaveOffer, type AutofillSuggestion } from '@shared/autofill'
@@ -9,6 +9,7 @@ import { store, uid } from './store'
 import { tabs } from './tabs'
 import { confirmLogin, proposedLogin, unlockLogins } from './passwordManager'
 import { KEYCHAIN_HELP, KEYCHAIN_LOCKED, fillSelectedPassword, hasPasswordVault, siteOrigin } from './passwordVault'
+import { decrypt, encrypt, oneAtATime } from './secrets'
 import { isolatedTestVault } from './vaultIsolation'
 import { windows, type BrowserWindowController } from './windows'
 
@@ -56,25 +57,30 @@ function vault(): Vault {
   return cache!
 }
 
-function saveVault(): void {
+// Every change to the vault takes its turn, so none is based on data another is about to replace.
+const inTurn = oneAtATime()
+
+/** Only within a turn. */
+async function saveVault(next: Vault): Promise<void> {
   const file = vaultPath()
+  for (const card of next.cards) if (!card.encrypted) Object.assign(card, await seal(card.number))
   mkdirSync(dirname(file), { recursive: true })
-  const data = vault()
-  for (const card of data.cards) if (!card.encrypted) Object.assign(card, seal(card.number))
-  writeFileSync(`${file}.tmp`, JSON.stringify(data, null, 2), { mode: 0o600 })
+  writeFileSync(`${file}.tmp`, JSON.stringify(next, null, 2), { mode: 0o600 })
   renameSync(`${file}.tmp`, file)
+  cache = next
 }
 
-function seal(digits: string): { number: string; encrypted: boolean } {
-  if (isolatedTestVault || !safeStorage.isEncryptionAvailable()) throw new Error('Keychain access is required to save payment cards. ' + KEYCHAIN_HELP)
-  return { number: safeStorage.encryptString(digits).toString('base64'), encrypted: true }
+async function seal(digits: string): Promise<{ number: string; encrypted: boolean }> {
+  const sealed = !isolatedTestVault && await encrypt(digits).catch(() => undefined)
+  if (!sealed) throw new Error('Keychain access is required to save payment cards. ' + KEYCHAIN_HELP)
+  return { number: sealed.toString('base64'), encrypted: true }
 }
 
-const unseal = (card: StoredCard): string => {
+async function unseal(card: StoredCard): Promise<string> {
   if (isolatedTestVault) return ''
   try {
-    if (!card.encrypted) saveVault()
-    return safeStorage.decryptString(Buffer.from(card.number, 'base64'))
+    if (!card.encrypted) await inTurn(() => saveVault(vault()))
+    return await decrypt(Buffer.from(card.number, 'base64'))
   } catch {
     return ''
   }
@@ -83,7 +89,9 @@ const publicCard = ({ number: _number, encrypted: _encrypted, ...card }: StoredC
 const byUse = <T extends { useCount: number; lastUsedAt: number | null; createdAt: number }>(a: T, b: T): number => b.useCount - a.useCount || (b.lastUsedAt ?? b.createdAt) - (a.lastUsedAt ?? a.createdAt)
 
 /** Delete only this profile's entries without decrypting or migrating anyone else's cards. */
-export function removeProfileAutofill(profileId: string): void {
+export const removeProfileAutofill = (profileId: string): Promise<void> => inTurn(() => removeAutofill(profileId))
+
+function removeAutofill(profileId: string): void {
   const file = vaultPath()
   const stat = lstatSync(file, { throwIfNoEntry: false })
   if (stat && !stat.isFile()) throw new Error('Invalid autofill file')
@@ -121,7 +129,7 @@ export function listCards(profileId: string): AutofillCard[] {
 type AddressInput = Partial<AutofillAddress> & { profileId: string }
 const clean = (value: unknown, max = 200): string => (typeof value === 'string' ? value.trim().slice(0, max) : '')
 
-export function saveAddress(input: AddressInput): AutofillAddress {
+export const saveAddress = (input: AddressInput): Promise<AutofillAddress> => inTurn(async () => {
   const v = vault()
   const known = input.id ? v.addresses.find((a) => a.id === input.id) : undefined
   const address: AutofillAddress = {
@@ -140,16 +148,11 @@ export function saveAddress(input: AddressInput): AutofillAddress {
     lastUsedAt: known?.lastUsedAt ?? null,
     useCount: known?.useCount ?? 0
   }
-  cache = { ...v, addresses: [...v.addresses.filter((a) => a.id !== address.id), address] }
-  saveVault()
+  await saveVault({ ...v, addresses: [...v.addresses.filter((a) => a.id !== address.id), address] })
   return address
-}
+})
 
-export function deleteAddress(id: string): void {
-  const v = vault()
-  cache = { ...v, addresses: v.addresses.filter((a) => a.id !== id) }
-  saveVault()
-}
+export const deleteAddress = (id: string): Promise<void> => inTurn(() => saveVault({ ...vault(), addresses: vault().addresses.filter((a) => a.id !== id) }))
 
 interface CardInput {
   id?: string
@@ -163,7 +166,7 @@ interface CardInput {
 }
 
 /** Saves a card; throws Chrome's words for a number or a date that cannot be one. */
-export function saveCard(input: CardInput): AutofillCard {
+export const saveCard = (input: CardInput): Promise<AutofillCard> => inTurn(async () => {
   const v = vault()
   const known = input.id ? v.cards.find((c) => c.id === input.id) : undefined
   const digits = (input.number ?? '').replace(/[\s-]/g, '')
@@ -187,26 +190,21 @@ export function saveCard(input: CardInput): AutofillCard {
     createdAt: known?.createdAt ?? Date.now(),
     lastUsedAt: known?.lastUsedAt ?? null,
     useCount: known?.useCount ?? 0,
-    ...(digits ? seal(digits) : { number: known!.number, encrypted: known!.encrypted })
+    ...(digits ? await seal(digits) : { number: known!.number, encrypted: known!.encrypted })
   }
-  cache = { ...v, cards: [...v.cards.filter((c) => c.id !== card.id), card] }
-  saveVault()
+  await saveVault({ ...v, cards: [...v.cards.filter((c) => c.id !== card.id), card] })
   return publicCard(card)
-}
+})
 
-export function deleteCard(id: string): void {
-  const v = vault()
-  cache = { ...v, cards: v.cards.filter((c) => c.id !== id) }
-  saveVault()
-}
+export const deleteCard = (id: string): Promise<void> => inTurn(() => saveVault({ ...vault(), cards: vault().cards.filter((c) => c.id !== id) }))
 
-function used(kind: 'address' | 'card', id: string): void {
+const used = (kind: 'address' | 'card', id: string): Promise<void> => inTurn(async () => {
   const entry = kind === 'address' ? vault().addresses.find((a) => a.id === id) : vault().cards.find((c) => c.id === id)
   if (!entry) return
   entry.useCount += 1
   entry.lastUsedAt = Date.now()
-  saveVault()
-}
+  await saveVault(vault())
+})
 
 // ---------------------------------------------------------------------------
 // What goes into which field
@@ -281,14 +279,14 @@ function addressValues(a: AutofillAddress): Values {
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-function cardValues(card: StoredCard): Values {
+function cardValues(card: StoredCard, number: string): Values {
   const { given, family } = nameParts(card.name)
   const mm = String(card.expMonth).padStart(2, '0')
   return {
     'cc-name': [card.name],
     'cc-given-name': [given],
     'cc-family-name': [family],
-    'cc-number': [unseal(card)],
+    'cc-number': [number],
     'cc-exp-month': [mm, String(card.expMonth), MONTHS[card.expMonth - 1], MONTHS[card.expMonth - 1].slice(0, 3)],
     'cc-exp-year': [String(card.expYear), String(card.expYear).slice(-2)]
   }
@@ -353,7 +351,7 @@ let hiding: NodeJS.Timeout | null = null
 const ROW = 48
 const FOOTER = 41
 
-function suggestions(profileId: string, info: FieldInfo): AutofillSuggestion[] {
+function suggestions(profileId: string, info: FieldInfo, numbers?: Map<StoredCard, string>): AutofillSuggestion[] {
   const typed = info.value.trim().toLowerCase()
   const out: AutofillSuggestion[] = []
   const seen = new Set<string>()
@@ -376,7 +374,7 @@ function suggestions(profileId: string, info: FieldInfo): AutofillSuggestion[] {
     for (const c of vault().cards.filter((card) => card.profileId === profileId).sort(byUse)) {
       const expiry = `Expires ${String(c.expMonth).padStart(2, '0')}/${String(c.expYear).slice(-2)}`
       if (info.field === 'cc-name' || info.field === 'cc-given-name' || info.field === 'cc-family-name') add({ id: c.id, kind: 'card', label: c.name, sublabel: cardLabel(c), network: c.network }, c.name)
-      else add({ id: c.id, kind: 'card', label: cardLabel(c), sublabel: expiry, network: c.network }, typed && info.field === 'cc-number' ? unseal(c) : '')
+      else add({ id: c.id, kind: 'card', label: cardLabel(c), sublabel: expiry, network: c.network }, typed && info.field === 'cc-number' ? numbers?.get(c) ?? '' : '')
     }
   }
   return out.slice(0, 6)
@@ -429,7 +427,22 @@ function currentField(o: Open): boolean {
   return enabled(wc, o.kind) && (o.kind !== 'card' || securePaymentFrame(wc, o.frame))
 }
 
-function show(wc: WebContents, frame: WebFrameMain, info: FieldInfo, choices?: Open['loginChoices']): void {
+/** The field waiting for card numbers to be decrypted. */
+let asking: { wcId: number; frame: WebFrameMain } | null = null
+
+/** What was typed is compared with whole card numbers. The answer is dropped if the field was left or changed meanwhile. */
+async function showCards(wc: WebContents, frame: WebFrameMain, info: FieldInfo): Promise<void> {
+  const profileId = tabs.tabForWebContents(wc)?.profileId
+  if (!info.value.trim() || info.field !== 'cc-number' || !enabled(wc, 'card') || !securePaymentFrame(wc, frame)) return show(wc, frame, info)
+  const request = asking = { wcId: wc.id, frame }
+  const cards = vault().cards.filter((card) => card.profileId === profileId)
+  const numbers = new Map(await Promise.all(cards.map(async (card) => [card, await unseal(card)] as const)))
+  if (asking !== request) return
+  asking = null
+  if (!wc.isDestroyed()) show(wc, frame, info, undefined, numbers)
+}
+
+function show(wc: WebContents, frame: WebFrameMain, info: FieldInfo, choices?: Open['loginChoices'], numbers?: Map<StoredCard, string>): void {
   if (verifying?.frame === frame) verifying = null
   const tab = tabs.tabForWebContents(wc)
   const win = tab && windows.forTab(tab.id)
@@ -448,7 +461,7 @@ function show(wc: WebContents, frame: WebFrameMain, info: FieldInfo, choices?: O
     next.items = choices ? choices.map(({ id, username }) => ({
       id, kind: 'password', label: username.replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, 150) || 'No username', sublabel
     })) : [{ id: 'unlock', kind: 'password', label: 'Unlock saved passwords', sublabel }]
-  } else next.items = suggestions(tab.profileId, info)
+  } else next.items = suggestions(tab.profileId, info, numbers)
   if (!next.items.length) return hide()
   // Where the field is in the window: a frame of the page's own site knows its place in the page view, any other only on the screen.
   const pane = view.getBounds()
@@ -515,8 +528,9 @@ async function pickLogin(o: Open, index: number): Promise<void> {
     }
     const selected = o.loginChoices[index]
     if (!selected || selected.id !== o.items[index]?.id) return
-    fillSelectedPassword(o.profileId, selected.id, origin, value => {
-      if (!currentField(o)) return
+    verifying = o
+    await fillSelectedPassword(o.profileId, selected.id, origin, value => {
+      if (verifying !== o || !currentField(o)) return
       wc.focus()
       o.frame.send('openarc-fill-password', origin, value, selected.username, o.loginToken)
     })
@@ -542,21 +556,23 @@ async function pick(index: number): Promise<void> {
     const c = vault().cards.find((x) => x.id === item.id && x.profileId === o.profileId)
     if (!c || isolatedTestVault) return
     // Chrome's "Always verify when using autofill": the Mac's own check before a card leaves the keychain.
-    if (store.state.settings.autofillCardAuth) {
-      if (process.platform !== 'darwin' || !systemPreferences.canPromptTouchID()) return
-      verifying = o
-      try {
-        await systemPreferences.promptTouchID('fill in your payment card')
-        // Verification covers only the original form and the version of the card the user chose.
-        if (verifying !== o || !currentField(o) || !vault().cards.includes(c)) return
-      } catch {
-        return
-      } finally {
-        if (verifying === o) verifying = null
-      }
+    const auth = store.state.settings.autofillCardAuth
+    if (auth && (process.platform !== 'darwin' || !systemPreferences.canPromptTouchID())) return
+    // Verification covers only the original form and the version of the card the user chose.
+    const live = (): boolean => verifying === o && currentField(o) && vault().cards.includes(c)
+    verifying = o
+    try {
+      if (auth) await systemPreferences.promptTouchID('fill in your payment card')
+      if (!live()) return
+      const number = await unseal(c)
+      if (!live()) return
+      if (!number) return o.win.toast(KEYCHAIN_LOCKED)
+      values = cardValues(c, number)
+    } catch {
+      return
+    } finally {
+      if (verifying === o) verifying = null
     }
-    values = cardValues(c)
-    if (!values['cc-number']?.[0]) return o.win.toast(KEYCHAIN_LOCKED)
   }
   if (!values) return
   try {
@@ -564,7 +580,8 @@ async function pick(index: number): Promise<void> {
   } catch {
     return
   }
-  if (o.win.kind !== 'incognito') used(item.kind, item.id)
+  // The form is filled already. A count that can't be saved is no reason to bother anyone.
+  if (o.win.kind !== 'incognito') void used(item.kind, item.id).catch(() => undefined)
   // A click on the list took the focus from the page; the field gets it back.
   const wc = tabs.view(o.tabId)?.webContents
   if (wc && !wc.isDestroyed()) wc.focus()
@@ -596,7 +613,7 @@ interface PendingSave {
   origin?: string
   submittedAt?: number
   redirected?: boolean
-  apply(): void
+  apply(): void | Promise<void>
 }
 // Signing in often ends on another host. An offer survives only the redirects that follow the form.
 const LOGIN_REDIRECT_MS = 10000
@@ -633,10 +650,10 @@ function offerAddress(wcId: number, tabId: string, profileId: string, host: stri
   const older = known.find((a) => found.name && same(a.name, found.name) && same(a.street.split('\n')[0], found.street.split('\n')[0]))
   const merged = older ? { ...older, ...Object.fromEntries(Object.entries(found).filter(([, value]) => value)) } : found
   const lines = [merged.name, merged.organization, ...merged.street.split('\n'), [merged.city, merged.state, merged.zip].filter(Boolean).join(', '), merged.country ? countryName(merged.country) : '', merged.phone, merged.email].filter(Boolean)
-  queue({ offer: { requestId: uid(), kind: 'address', update: !!older, host, lines }, tabId, profileId, wcId, apply: () => void saveAddress({ ...merged, id: older?.id, profileId }) })
+  queue({ offer: { requestId: uid(), kind: 'address', update: !!older, host, lines }, tabId, profileId, wcId, apply: () => void saveAddress({ ...merged, id: older?.id, profileId }).catch(() => windows.forTab(tabId)?.toast('Couldn’t save this address')) })
 }
 
-function offerCard(wcId: number, tabId: string, profileId: string, host: string, values: Record<string, string>): void {
+async function offerCard(wcId: number, tabId: string, profileId: string, host: string, values: Record<string, string>): Promise<void> {
   const digits = clean(values['cc-number'], 40).replace(/[\s-]/g, '')
   if (!validCardNumber(digits)) return
   let month = Number(values['cc-exp-month'])
@@ -648,12 +665,13 @@ function offerCard(wcId: number, tabId: string, profileId: string, host: string,
   if (!(month >= 1 && month <= 12) || !(year >= 2000 && year <= 2100)) return
   const name = clean(values['cc-name']) || [clean(values['cc-given-name']), clean(values['cc-family-name'])].filter(Boolean).join(' ')
   const last4 = digits.slice(-4)
-  const known = vault().cards.find((c) => c.profileId === profileId && c.last4 === last4 && unseal(c) === digits)
+  let known: StoredCard | undefined
+  for (const card of vault().cards.filter((c) => c.profileId === profileId && c.last4 === last4)) if (!known && await unseal(card) === digits) known = card
   // A saved card with a new date is brought up to date without asking, as in Chrome.
   if (known) {
     if (known.expMonth !== month || known.expYear !== year) {
       try {
-        saveCard({ id: known.id, profileId, name: known.name || name, expMonth: month, expYear: year, nickname: known.nickname })
+        await saveCard({ id: known.id, profileId, name: known.name || name, expMonth: month, expYear: year, nickname: known.nickname })
       } catch {
         // An expired date typed by mistake changes nothing.
       }
@@ -666,11 +684,11 @@ function offerCard(wcId: number, tabId: string, profileId: string, host: string,
     tabId,
     profileId,
     wcId,
-    apply: () => {
+    apply: async () => {
       try {
-        saveCard({ profileId, name, number: digits, expMonth: month, expYear: year })
-      } catch {
-        if (!isolatedTestVault) windows.forTab(tabId)?.toast(safeStorage.isEncryptionAvailable() ? 'Couldn’t save this card' : KEYCHAIN_LOCKED)
+        await saveCard({ profileId, name, number: digits, expMonth: month, expYear: year })
+      } catch (error) {
+        if (!isolatedTestVault) windows.forTab(tabId)?.toast(String(error).endsWith(KEYCHAIN_HELP) ? KEYCHAIN_LOCKED : 'Couldn’t save this card')
       }
     }
   })
@@ -733,7 +751,7 @@ export function respondToAutofillSave(win: BrowserWindowController, requestId: s
   if (!answered) return
   const apply = save && currentOffer(answered, win)
   if (win.showingRequest('autofillSave', requestId)) win.closeOverlay()
-  if (apply) answered.apply()
+  if (apply) void answered.apply()
 }
 
 /** The offer's overlay was closed some other way (Escape, another overlay): that is a no. */
@@ -745,7 +763,7 @@ export function autofillSaveDismissed(win: BrowserWindowController, requestId: s
 
 const isAddressField = (field: string): field is AddressField => (ADDRESS_FIELDS as readonly string[]).includes(field)
 
-function offerLogin(wc: WebContents, frame: WebFrameMain | null, draft: { username: string; password: string }): void {
+async function offerLogin(wc: WebContents, frame: WebFrameMain | null, draft: { username: string; password: string }): Promise<void> {
   if (!frame || frame !== wc.mainFrame || frame.detached || !enabled(wc, 'password', true)) return
   const origin = frame.origin
   const tab = tabs.tabForWebContents(wc)
@@ -765,14 +783,20 @@ function offerLogin(wc: WebContents, frame: WebFrameMain | null, draft: { userna
       })
     }
   }
-  let proposal: ReturnType<typeof proposedLogin>
+  let proposal: Awaited<ReturnType<typeof proposedLogin>>
   if (!current()) return
+  // Signing in can move on to another host while the saved logins are read.
+  const moved = (): void => { save.redirected = performance.now() - save.submittedAt! < LOGIN_REDIRECT_MS }
+  wc.on('did-navigate', moved)
   try {
-    proposal = proposedLogin(profileId, origin, draft)
+    proposal = await proposedLogin(profileId, origin, draft)
   } catch {
-    return win.toast(KEYCHAIN_LOCKED)
+    if (current()) win.toast(KEYCHAIN_LOCKED)
+    return
+  } finally {
+    if (!wc.isDestroyed()) wc.off('did-navigate', moved)
   }
-  if (!proposal || !current()) return
+  if (!proposal || !current() || saves.has(win)) return
   save.offer.update = !!proposal.replacing
   save.offer.lines = [origin, draft.username.replace(/[\p{Cc}\p{Cf}]/gu, '') || 'No username']
   queue(save)
@@ -782,7 +806,7 @@ function offerLogin(wc: WebContents, frame: WebFrameMain | null, draft: { userna
 }
 
 export function setupAutofill(): void {
-  ipcMain.on('openarc-login-submitted', (event, draft) => offerLogin(event.sender, event.senderFrame, draft))
+  ipcMain.on('openarc-login-submitted', (event, draft) => void offerLogin(event.sender, event.senderFrame, draft))
   overrideListeners.add(() => {
     verifying = null
     hide()
@@ -790,13 +814,15 @@ export function setupAutofill(): void {
   ipcMain.on('autofill-field', (event, info: FieldInfo) => {
     const frame = event.senderFrame
     if (!frame || !info || typeof info !== 'object' || typeof info.field !== 'string' || !info.rect) return
+    asking = null
     if (info.field === 'password' && info.top && typeof info.loginToken === 'string' && /^[a-f0-9-]{36}$/.test(info.loginToken)) {
       return show(event.sender, frame, { kind: 'password', loginToken: info.loginToken, field: 'password', value: '', rect: info.rect, top: true })
     }
     const kind = isAddressField(info.field) ? 'address' : 'card'
-    show(event.sender, frame, { kind, field: info.field as AutofillField, value: String(info.value ?? ''), rect: { x: Number(info.rect.x) || 0, y: Number(info.rect.y) || 0, width: Number(info.rect.width) || 0, height: Number(info.rect.height) || 0 }, top: !!info.top })
+    void showCards(event.sender, frame, { kind, field: info.field as AutofillField, value: String(info.value ?? ''), rect: { x: Number(info.rect.x) || 0, y: Number(info.rect.y) || 0, width: Number(info.rect.width) || 0, height: Number(info.rect.height) || 0 }, top: !!info.top })
   })
   ipcMain.on('autofill-hide', (event, now: boolean) => {
+    if (asking?.frame === event.senderFrame) asking = null
     if (!open || open.frame !== event.senderFrame) return
     if (now) return hide()
     // Left a moment: a press on the list takes the focus from the field first.
@@ -823,17 +849,23 @@ export function setupAutofill(): void {
     } catch {
       return
     }
+    // The page can move on while a card is compared with the saved ones, so decide what may be kept first.
+    const offers: (() => void | Promise<void>)[] = []
+    const { id: wcId } = wc
+    const { id: tabId, profileId } = tab
     for (const values of sections.slice(0, MAX_SECTIONS)) {
       if (!values || typeof values !== 'object') continue
       if (values['cc-number']) {
-        if (enabled(wc, 'card') && securePaymentFrame(wc, event.senderFrame)) offerCard(wc.id, tab.id, tab.profileId, host, values)
-      } else if (enabled(wc, 'address')) offerAddress(wc.id, tab.id, tab.profileId, host, values)
+        if (enabled(wc, 'card') && securePaymentFrame(wc, event.senderFrame)) offers.push(() => offerCard(wcId, tabId, profileId, host, values))
+      } else if (enabled(wc, 'address')) offers.push(() => offerAddress(wcId, tabId, profileId, host, values))
     }
+    void (async () => { for (const offer of offers) await offer() })()
   })
   app.on('web-contents-created', (_e, wc) => {
     const wcId = wc.id
     const gone = (): void => {
       if (verifying?.wcId === wcId) verifying = null
+      if (asking?.wcId === wcId) asking = null
       if (open?.wcId === wcId) hide()
     }
     wc.on('did-navigate', () => {

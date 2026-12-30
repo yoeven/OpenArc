@@ -241,6 +241,7 @@ export interface ActionMap {
   'app.openLittleArc': [{ url?: string }, void]
   'app.newWindow': [{ incognito?: boolean }, void]
   'app.importSources': [void, ImportSource[]]
+  'app.importAccess': [{ source: 'chrome' | 'brave' | 'edge' }, { granted: boolean; error?: string }]
   'app.importProfiles': [{ source: 'chrome' | 'brave' | 'edge' }, { id: string; name: string }[]]
   'app.importPreview': [
     { source: ImportSource; sourceProfile?: string },
@@ -249,6 +250,8 @@ export interface ActionMap {
       spaces?: number
       bookmarks?: number
       tabs?: number
+      /** Open tabs exist, but reading them needs the source browser's Keychain key. */
+      tabsLocked?: boolean
       profiles?: number
       profileMatches?: { sourceName: string; targetName: string; isNew: boolean }[]
       archivedTabs?: number
@@ -270,9 +273,9 @@ export interface ActionMap {
   'app.importRelaunch': [void, void]
   'app.importBackup': [void, { path: string | null }]
   'app.importShowBackup': [void, boolean]
-  /** Arc and ArcMod can merge Spaces, pins, folders, Today tabs and Favorites, plus history, settings, logins, site data and passwords. */
+  /** Arc and ArcMod can merge Spaces, pins, folders, Today tabs and Favorites, plus history, settings, logins, site data and passwords. `tabs` is for Chrome, Brave and Edge. */
   'app.import': [
-    { source: ImportSource; sourceProfile?: string; what: ('bookmarks' | 'history' | 'settings' | 'cookies' | 'siteData' | 'passwords' | 'archive' | 'extensions')[] },
+    { source: ImportSource; sourceProfile?: string; what: ('bookmarks' | 'tabs' | 'history' | 'settings' | 'cookies' | 'siteData' | 'passwords' | 'archive' | 'extensions')[] },
     {
       bookmarks: number
       history: number
@@ -301,7 +304,6 @@ export interface ActionMap {
   'passwords.edit': [{ profileId: string } & ({ origin: string } | { id: string }), { item?: { id: string; origin: string; username: string }; error?: string }]
   'passwords.remove': [{ profileId: string; id: string }, boolean]
   'app.checkForUpdates': [void, void]
-  'app.setDockIcon': [{ id: string | null; dataUrl: string | null }, void]
   'app.exportData': [void, boolean]
   'profile.clearData': [{ profileId: string; what: ('history' | 'archive' | 'cache' | 'cookies' | 'siteData')[] }, void]
 

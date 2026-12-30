@@ -2,6 +2,7 @@ import { app, safeStorage } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { canEncrypt, decrypt, encrypt, oneAtATime } from './secrets'
 import { isolatedTestVault } from './vaultIsolation'
 
 export interface PasswordEntry {
@@ -16,7 +17,6 @@ interface StoredPassword extends PasswordEntry {
 
 const maxRows = 10000
 const maxVaultBytes = 32 * 1024 * 1024
-// macOS asks for the key once per launch, so a refusal lasts until OpenArc reopens.
 export const KEYCHAIN_HELP = 'Quit and reopen OpenArc, then choose Always Allow for “OpenArc Safe Storage”.'
 export const KEYCHAIN_LOCKED = 'OpenArc couldn’t open its Keychain item. Quit and reopen OpenArc, then choose Always Allow.'
 const unavailable = 'OpenArc could not open the saved passwords for this profile. ' + KEYCHAIN_HELP
@@ -58,21 +58,25 @@ function vaultPath(profileId: string, create = false): string {
   return join(folder, 'passwords.bin')
 }
 
-function requireEncryption(): void {
-  if (isolatedTestVault || !safeStorage.isEncryptionAvailable()) throw new Error(unavailable)
+async function requireEncryption(): Promise<void> {
+  if (isolatedTestVault || !await canEncrypt()) throw new Error(unavailable)
   if (process.platform === 'linux' && ['unknown', 'basic_text'].includes(safeStorage.getSelectedStorageBackend())) throw new Error(unavailable)
 }
 
 const accountKey = (entry: PasswordEntry): string => entry.origin + '\0' + entry.username
 
-// The main process reads and commits synchronously so two windows cannot interleave updates.
-function readVault(profileId: string): StoredPassword[] {
+// Two windows cannot interleave updates: each reads and commits in turn. Reading waits too, or it could find the file being replaced.
+const inTurn = oneAtATime()
+const readInTurn = (profileId: string): Promise<StoredPassword[]> => inTurn(() => readVault(profileId))
+
+/** Only within a turn. */
+async function readVault(profileId: string): Promise<StoredPassword[]> {
   try {
     const file = vaultPath(profileId)
     const stat = lstatSync(file, { throwIfNoEntry: false })
     if (!stat) return []
     if (!stat.isFile() || stat.nlink !== 1 || (stat.mode & 0o077) || !stat.size || stat.size > maxVaultBytes) throw new Error(unavailable)
-    requireEncryption()
+    await requireEncryption()
     // Keychain access can display a prompt. Check that the file is still the one we inspected.
     const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
     let bytes: Buffer
@@ -83,7 +87,7 @@ function readVault(profileId: string): StoredPassword[] {
     } finally {
       closeSync(fd)
     }
-    const data = JSON.parse(safeStorage.decryptString(bytes))
+    const data = JSON.parse(await decrypt(bytes))
     if (data.version !== 1 || data.profileId !== profileId || Object.keys(data).length !== 3 || !Array.isArray(data.entries) || !data.entries.length || data.entries.length > maxRows) throw new Error(unavailable)
     const ids = new Set<string>()
     const accounts = new Set<string>()
@@ -99,14 +103,20 @@ function readVault(profileId: string): StoredPassword[] {
   }
 }
 
-function writeVault(profileId: string, entries: StoredPassword[]): void {
+/** False if the request was withdrawn while the data was being encrypted. */
+async function writeVault(profileId: string, entries: StoredPassword[], wanted: () => boolean): Promise<boolean> {
   try {
-    requireEncryption()
-    if (!entries.length) return unlinkSync(vaultPath(profileId))
+    await requireEncryption()
+    if (!entries.length) {
+      if (!wanted()) return false
+      unlinkSync(vaultPath(profileId))
+      return true
+    }
     const data = JSON.stringify({ version: 1, profileId, entries })
     if (Buffer.byteLength(data) > maxVaultBytes) throw new Error()
-    const bytes = safeStorage.encryptString(data)
+    const bytes = await encrypt(data)
     if (!Buffer.isBuffer(bytes) || !bytes.length || bytes.length > maxVaultBytes) throw new Error()
+    if (!wanted()) return false
     const file = vaultPath(profileId, true)
     const tmp = file + '.' + randomUUID() + '.tmp'
     const fd = openSync(tmp, 'wx', 0o600)
@@ -121,50 +131,58 @@ function writeVault(profileId: string, entries: StoredPassword[]): void {
       unlinkSync(tmp)
       throw error
     }
+    return true
   } catch {
     throw new Error('OpenArc could not update the saved passwords. Check free disk space. ' + KEYCHAIN_HELP)
   }
 }
 
-export function importPasswords(profileId: string, entries: PasswordEntry[]): { added: number; skipped: number } {
-  if (!Array.isArray(entries) || entries.length > maxRows) throw new Error('Invalid password entries or more than 10,000 logins.')
-  const saved = readVault(profileId)
-  const known = new Set(saved.map(accountKey))
-  let added = 0
-  for (const entry of entries) {
-    if (!validEntry(entry) || known.has(accountKey(entry))) continue
-    if (saved.length >= maxRows) throw new Error('This profile can save up to 10,000 passwords.')
-    known.add(accountKey(entry))
-    saved.push({ id: randomUUID(), origin: entry.origin, username: entry.username, password: entry.password })
-    added++
-  }
-  if (added) writeVault(profileId, saved)
-  return { added, skipped: entries.length - added }
+type Wanted = () => boolean
+const always: Wanted = () => true
+
+/** `wanted` is asked again right before the file changes. */
+export function importPasswords(profileId: string, entries: PasswordEntry[], wanted = always): Promise<{ added: number; skipped: number }> {
+  return inTurn(async () => {
+    if (!Array.isArray(entries) || entries.length > maxRows) throw new Error('Invalid password entries or more than 10,000 logins.')
+    const saved = await readVault(profileId)
+    const known = new Set(saved.map(accountKey))
+    let added = 0
+    for (const entry of entries) {
+      if (!validEntry(entry) || known.has(accountKey(entry))) continue
+      if (saved.length >= maxRows) throw new Error('This profile can save up to 10,000 passwords.')
+      known.add(accountKey(entry))
+      saved.push({ id: randomUUID(), origin: entry.origin, username: entry.username, password: entry.password })
+      added++
+    }
+    if (added && !await writeVault(profileId, saved, wanted)) added = 0
+    return { added, skipped: entries.length - added }
+  })
 }
 
 // Suppress a redundant save prompt without disclosing any saved value to the caller.
-export function compareLogin(profileId: string, draft: PasswordEntry): { replacing?: string } | undefined {
+export async function compareLogin(profileId: string, draft: PasswordEntry): Promise<{ replacing?: string } | undefined> {
   if (!validEntry(draft)) return
-  const match = readVault(profileId).find(row => accountKey(row) === accountKey(draft))
+  const match = (await readInTurn(profileId)).find(row => accountKey(row) === accountKey(draft))
   if (match?.password === draft.password) return
   return { replacing: match?.id }
 }
 
 // Rotate the ID so a stale sheet or account menu cannot act on a replacement.
-export function savePassword(profileId: string, entry: PasswordEntry, replacing?: string): Omit<StoredPassword, 'password'> {
-  if (!validEntry(entry)) throw Error(unavailable)
-  const saved = readVault(profileId)
-  const index = replacing === undefined ? saved.length : saved.findIndex(item => item.id === replacing && item.origin === entry.origin)
-  if (index < 0 || index >= maxRows || saved.some((item, i) => i !== index && accountKey(item) === accountKey(entry))) throw Error(unavailable)
-  const item = { id: randomUUID(), origin: entry.origin, username: entry.username }
-  saved[index] = { ...item, password: entry.password }
-  writeVault(profileId, saved)
-  return item
+export function savePassword(profileId: string, entry: PasswordEntry, replacing?: string, wanted = always): Promise<Omit<StoredPassword, 'password'> | undefined> {
+  return inTurn(async () => {
+    if (!validEntry(entry)) throw Error(unavailable)
+    const saved = await readVault(profileId)
+    const index = replacing === undefined ? saved.length : saved.findIndex(item => item.id === replacing && item.origin === entry.origin)
+    if (index < 0 || index >= maxRows || saved.some((item, i) => i !== index && accountKey(item) === accountKey(entry))) throw Error(unavailable)
+    const item = { id: randomUUID(), origin: entry.origin, username: entry.username }
+    saved[index] = { ...item, password: entry.password }
+    if (await writeVault(profileId, saved, wanted)) return item
+  })
 }
 
-export function listPasswords(profileId: string, origin?: string): Omit<StoredPassword, 'password'>[] {
+export async function listPasswords(profileId: string, origin?: string): Promise<Omit<StoredPassword, 'password'>[]> {
   if (origin !== undefined && siteOrigin(origin) !== origin) return []
-  return readVault(profileId).filter(entry => origin === undefined || entry.origin === origin).map(({ id, origin, username }) => ({ id, origin, username }))
+  return (await readInTurn(profileId)).filter(entry => origin === undefined || entry.origin === origin).map(({ id, origin, username }) => ({ id, origin, username }))
 }
 
 // Never prompt for Keychain access just to construct a context menu.
@@ -176,21 +194,24 @@ export function hasPasswordVault(profileId: string): boolean {
   }
 }
 
-/** Main process only, after owner verification and explicit account selection. */
-export function fillSelectedPassword(profileId: string, id: string, origin: string, fill: (value: string) => void): void {
-  const selected = readVault(profileId).find(item => item.id === id && item.origin === origin)
+/** Main process only, after owner verification and explicit account selection. `fill` has to check that the page is still the same. */
+export async function fillSelectedPassword(profileId: string, id: string, origin: string, fill: (value: string) => void): Promise<void> {
+  const selected = (await readInTurn(profileId)).find(item => item.id === id && item.origin === origin)
   if (selected) fill(selected.password)
 }
 
-export function removePassword(profileId: string, id: string): boolean {
-  const saved = readVault(profileId)
-  const index = saved.findIndex(entry => entry.id === id)
-  if (index < 0) return false
-  saved.splice(index, 1)
-  writeVault(profileId, saved)
-  return true
+export function removePassword(profileId: string, id: string, wanted = always): Promise<boolean> {
+  return inTurn(async () => {
+    const saved = await readVault(profileId)
+    const index = saved.findIndex(entry => entry.id === id)
+    if (index < 0) return false
+    saved.splice(index, 1)
+    return writeVault(profileId, saved, wanted)
+  })
 }
 
-export function removeProfilePasswords(profileId: string): void {
-  if (readVault(profileId).length) writeVault(profileId, [])
+export function removeProfilePasswords(profileId: string): Promise<void> {
+  return inTurn(async () => {
+    if ((await readVault(profileId)).length) await writeVault(profileId, [], always)
+  })
 }

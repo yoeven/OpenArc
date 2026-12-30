@@ -5,33 +5,36 @@ import { store } from './store'
 import { windows } from './windows'
 
 /**
- * Browser shortcuts are matched before the page sees the key, like Chrome's reserved keys, so sites that
- * handle keydown themselves (Docs, Notion, GitHub) can't swallow them. Other shortcuts (find, zoom, reload,
- * print) stay in the menu, where pages may override them.
+ * The few keys a page never sees, as in Arc. Everything else goes to the page first and reaches the browser through
+ * its menu key only if the page left it alone, so Figma keeps ⌘Z and a site's own ⌘S or ⌘D works.
  */
 const RESERVED = [
   'tab.new',
   'tab.openLocation',
-  'devtools.console',
-  'devtools.toggle',
-  'devtools.inspect',
-  'devtools.network',
   'tab.close',
   'tab.reopenClosed',
-  'window.new',
-  'window.incognito',
-  'window.close',
-  'littleArc.open',
-  'little.moveToSpace',
-  'sidebar.toggle',
   'tab.copyUrl',
   'tab.copyMarkdown',
-  'tab.clearToday',
-  'tab.pin',
   'tab.next',
   'tab.previous',
   'tab.switcher',
   'tab.switcherBack',
+  'window.new',
+  'window.incognito',
+  'window.close',
+  'littleArc.open'
+]
+
+/** Matched here only in the browser's own controls. A page can use these keys itself. */
+const PAGE_FIRST = [
+  'devtools.console',
+  'devtools.toggle',
+  'devtools.inspect',
+  'devtools.network',
+  'little.moveToSpace',
+  'sidebar.toggle',
+  'tab.clearToday',
+  'tab.pin',
   'space.next',
   'space.previous',
   'split.add',
@@ -41,8 +44,8 @@ const RESERVED = [
   'settings.open'
 ]
 
-/** Commands that are in no menu, so a key they have (their own, or one set in Settings) is matched here. */
-const UNLISTED = [
+/** Commands no menu shows. A key they have (their own, or one set in Settings) gets a hidden menu item. */
+export const UNLISTED = [
   'window.blank',
   'space.rename',
   'space.changeProfile',
@@ -103,7 +106,7 @@ const REPEATABLE = new Set(['tab.next', 'tab.previous', 'space.next', 'space.pre
 const CONTEXTUAL = ['tab.undo', 'tab.redo', 'site.devMode']
 
 /** Arc's second keys for back/forward (⌘[ and ⌘] are the menu ones); also text editing inside a field. */
-const CONTEXTUAL_ALIASES: { accelerator: string; command: string }[] = [
+export const CONTEXTUAL_ALIASES: { accelerator: string; command: string }[] = [
   { accelerator: 'CmdOrCtrl+Left', command: 'tab.back' },
   { accelerator: 'CmdOrCtrl+Right', command: 'tab.forward' }
 ]
@@ -114,6 +117,7 @@ interface Binding {
   mods: string
   code: string
   contextual?: boolean
+  reserved?: boolean
 }
 
 const editing = new WeakSet<WebContents>()
@@ -180,10 +184,10 @@ function bindings(): Map<string, Binding> {
     const key = `${b.mods}:${b.code}`
     if (!map.has(key)) map.set(key, b)
   }
-  for (const command of [...RESERVED, ...UNLISTED]) {
+  for (const command of [...RESERVED, ...PAGE_FIRST, ...UNLISTED]) {
     if (command === 'littleArc.open' && !little) continue
     const accelerator = acceleratorFor(command, overrides)
-    if (accelerator) add({ command, ...parse(accelerator) })
+    if (accelerator) add({ command, reserved: RESERVED.includes(command), ...parse(accelerator) })
   }
   for (let n = 1; n <= 9; n++) {
     add({ command: 'tab.select', arg: n, ...parse(`CmdOrCtrl+${n}`) })
@@ -199,11 +203,28 @@ function bindings(): Map<string, Binding> {
   return map
 }
 
-/** Handles browser shortcuts typed into a page or the browser UI; returns true when the key was used. */
-function handleShortcut(wc: WebContents, input: Input): boolean {
+/** The browser shortcut a page was just given. It comes back through the menu if the page has no use for it. */
+let offered: { wc: WebContents; command: string; editing: boolean; repeat: boolean } | null = null
+
+/**
+ * Whether a menu key should run its command. A key held down runs it once, and one that edits text is left to the field
+ * it was typed in.
+ */
+export function takeMenuKey(command: string): boolean {
+  const key = offered?.command === command ? offered : null
+  offered = null
+  return !key || (!key.editing && (!key.repeat || REPEATABLE.has(command)))
+}
+
+/** ⌘Z is both text editing and a tab action: true if it was typed into a page outside any field. */
+export const tabMenuKey = (command: string): boolean => offered?.command === command && !offered.editing
+
+/** Handles browser shortcuts typed into a page or the browser UI; returns true when the key was used, 'page' when the page gets it first. */
+function handleShortcut(wc: WebContents, input: Input, page: boolean): boolean | 'page' {
+  if (input.type === 'keyDown' || input.type === 'rawKeyDown') offered = null
   if ((input.type !== 'keyDown' && input.type !== 'rawKeyDown') || (!input.meta && !input.control)) return false
   const mods = modsKey(input.meta, input.control, input.alt, input.shift)
-  if (input.code === 'KeyO' && mods === (process.platform === 'darwin' ? 'M' : 'C')) {
+  if (!input.isComposing && input.code === 'KeyO' && mods === (process.platform === 'darwin' ? 'M' : 'C')) {
     const win = windows.forContents(wc)
     if (win?.kind === 'little' && win.activeTabId()) {
       if (!input.isAutoRepeat) void win.moveToSpace()
@@ -212,7 +233,11 @@ function handleShortcut(wc: WebContents, input: Input): boolean {
   }
   const binding = bindings().get(`${mods}:${input.code}`)
   if (!binding) return false
-  if (binding.contextual && editing.has(wc)) return false
+  if (page && !binding.reserved) {
+    offered = { wc, command: binding.command, editing: !!binding.contextual && (input.isComposing || editing.has(wc)), repeat: input.isAutoRepeat }
+    return 'page'
+  }
+  if (input.isComposing || (binding.contextual && editing.has(wc))) return false
   const win = windows.forContents(wc)
   if (!win) return false
   if (binding.command === 'little.moveToSpace' && win.kind !== 'little') return false
@@ -285,16 +310,20 @@ export function setShortcutRecording(wc: WebContents, active: boolean): void {
   wc.once('destroyed', stop)
 }
 
-export function watchShortcuts(wc: WebContents): void {
+export function watchShortcuts(wc: WebContents, page = false): void {
+  // A sheet or another view has the keyboard now, so its keys are not this page's.
+  if (page) wc.on('blur', () => { if (offered?.wc === wc) offered = null })
   wc.on('before-input-event', (event, input) => {
-    if (input.isComposing || shortcutEditors.has(wc)) return
+    if (shortcutEditors.has(wc)) return
     const record = recording.get(wc)
-    if (record && (input.type === 'keyDown' || input.type === 'rawKeyDown')) {
+    if (record && !input.isComposing && (input.type === 'keyDown' || input.type === 'rawKeyDown')) {
       if (input.key === 'Tab' && !input.meta && !input.control && !input.alt) return record()
       if (!input.isAutoRepeat && !['Control', 'Meta', 'Shift', 'Alt'].includes(input.key)) record(input)
       return event.preventDefault()
     }
-    if (handleShortcut(wc, input)) return event.preventDefault()
+    const used = handleShortcut(wc, input, page)
+    if (used === true) return event.preventDefault()
+    if (used || input.isComposing) return
     if (!extensionShortcuts.size || (input.type !== 'keyDown' && input.type !== 'rawKeyDown')) return
     if (!input.meta && !input.control && !input.alt && !input.code.startsWith('Media')) return
     const mods = modsKey(input.meta, input.control, input.alt, input.shift)

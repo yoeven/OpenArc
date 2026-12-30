@@ -5,7 +5,7 @@ const signature = Buffer.from('89504e470d0a1a0a', 'hex')
 const sizes = new Map([['ic04', 16], ['ic05', 32], ['ic07', 128], ['ic08', 256], ['ic09', 512], ['ic10', 1024], ['ic11', 32], ['ic12', 64], ['ic13', 256], ['ic14', 512]])
 
 function isIcon(name) {
-  return /^(?:build\/icon(?:-classic)?\.png|build\/icon\.icns|Contents\/Resources\/(?:(?:OpenArc|icon)\.icns|icon\.png)|out\/renderer\/assets\/icon(?:-[\w-]+)?\.png)$/.test(name)
+  return /^(?:build\/icon\.png|build\/icon\.icns|Contents\/Resources\/(?:(?:OpenArc|icon)\.icns|icon\.png)|out\/renderer\/assets\/icon(?:-[\w-]+)?\.png)$/.test(name)
 }
 
 function approvedExif(bytes, size) {

@@ -3,7 +3,8 @@ const assert = require('node:assert/strict')
 const { EventEmitter } = require('node:events')
 const fs = require('node:fs')
 const path = require('node:path')
-const { setImmediate: nextTurn } = require('node:timers/promises')
+const secretsOver = require('./secrets-fixture.cjs')
+const nextTurn = secretsOver.settle
 const ts = require('typescript')
 
 function compile(name, globals = []) {
@@ -21,7 +22,7 @@ function compile(name, globals = []) {
 }
 
 const { siteOrigin, KEYCHAIN_HELP, KEYCHAIN_LOCKED } = compile('main/passwordVault')({
-  electron: {}, './vaultIsolation': { isolatedTestVault: true }, 'node:crypto': {}, 'node:fs': {}, 'node:path': {}
+  electron: {}, './secrets': { oneAtATime() {} }, './vaultIsolation': { isolatedTestVault: true }, 'node:crypto': {}, 'node:fs': {}, 'node:path': {}
 })
 const manager = compile('main/passwordManager', ['performance'])
 const preload = compile('preload/autofill', ['performance', 'window', 'location', 'document', 'HTMLInputElement', 'HTMLFormElement', 'HTMLSelectElement', 'HTMLTextAreaElement', 'process'])
@@ -67,27 +68,29 @@ function fixture({ isolatedTestVault = false } = {}) {
   const vault = {
     siteOrigin, KEYCHAIN_HELP, KEYCHAIN_LOCKED,
     hasPasswordVault: () => true,
-    compareLogin(profile, draft) {
+    async compareLogin(profile, draft) {
       assert.equal(profile, profileId)
       const previous = state.rows.find(row => row.origin === draft.origin && row.username === draft.username)
       if (previous && draft.password === marker) return
       return { replacing: previous?.id }
     },
-    savePassword(profile, entry, replacing) {
+    async savePassword(profile, entry, replacing, wanted) {
+      assert(wanted(), 'A save is still tied to its page')
       state.calls.push(['save', profile, entry, replacing])
       return { id: 'fresh', origin: entry.origin, username: entry.username }
     },
-    listPasswords(profile, site) {
+    async listPasswords(profile, site) {
       state.calls.push(['list', profile, site])
       if (state.locked) throw Error(marker)
       state.afterList?.()
       return state.rows.filter(row => !site || site === row.origin)
     },
-    removePassword(profile, id) {
+    async removePassword(profile, id, wanted) {
+      assert(wanted(), 'A removal is still tied to its page')
       state.calls.push(['remove', profile, id])
       return true
     },
-    fillSelectedPassword(profile, id, site, send) {
+    async fillSelectedPassword(profile, id, site, send) {
       state.calls.push(['fill', profile, id, site])
       state.beforeSend?.()
       if (state.rows.some(row => row.id === id && row.origin === site)) send(marker)
@@ -385,7 +388,7 @@ function loginFixture(isolated = false) {
     './browserSettings': { overrideListeners: new Set() },
     './store': { store: { state: { settings } }, uid: require('node:crypto').randomUUID },
     './tabs': { tabs: { tabForWebContents: () => tab, get: () => tab, view: () => view } },
-    './passwordManager': api, './passwordVault': vault, './vaultIsolation': { isolatedTestVault: isolated },
+    './passwordManager': api, './passwordVault': vault, './secrets': secretsOver({}), './vaultIsolation': { isolatedTestVault: isolated },
     './windows': { windows: { forTab: () => win } }
   }, { now: () => state.now })
   manager.setupAutofill()
@@ -415,6 +418,7 @@ async function checkOffers() {
     if (change === 'insecure') input.form.action = 'http://example.test'
     if (change === 'denied') state.approved = false
     submit(change === 'unchanged' ? marker : marker + '2', change !== 'untrusted', change !== 'script')
+    await nextTurn()
     assert.equal(!!state.overlay, ['add', 'update', 'cancel', 'denied', 'switched'].includes(change), change)
     if (!state.overlay) continue
     assert.equal(state.overlay.autofillSave.update, change === 'update')
@@ -438,6 +442,9 @@ async function checkOffers() {
     submit(marker + '2')
     if (change === 'certError') tab.certError = true
     go(change === 'insecure' ? 'http://app.example.test' : 'https://app.example.test', change === 'late' ? 10001 : 2000)
+    // The page moved on while the saved logins were being read. The offer still knows it was a redirect.
+    assert(!state.overlay)
+    await nextTurn()
     assert.equal(!!state.overlay, !['late', 'insecure', 'certError'].includes(change), change)
     if (!state.overlay) continue
     if (change === 'chain') {

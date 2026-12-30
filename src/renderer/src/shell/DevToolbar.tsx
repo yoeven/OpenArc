@@ -113,7 +113,7 @@ export function DevToolbar({ tab, editor, expanded = false }: { tab: Tab; editor
   const address = addressText(tab.url, 'dev')
   const edit = (source: 'click' | 'shortcut'): void => {
     if (!ref.current) return
-    // ArcMod keeps a bare root slash in the selection on ⌘L, but omits it from the strip.
+    // Arc keeps a bare root slash in the selection on ⌘L, but omits it from the strip.
     const query = source === 'shortcut' ? addressText(tab.url) : address
     invoke('overlay.open', { kind: 'commandBar', developerAddress: source, mode: 'current', tabId: tab.id, query, anchor: rectOf(ref.current) })
   }

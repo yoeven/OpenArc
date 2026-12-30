@@ -3,6 +3,7 @@ allowBuilds:
   esbuild: true
   electron-winstaller: false
 patchedDependencies:
+  dmg-builder@26.15.3: patches/dmg-builder@26.15.3.patch
   electron-chrome-extensions@4.9.0: patches/electron-chrome-extensions@4.9.0.patch
   electron-chrome-web-store@0.13.0: patches/electron-chrome-web-store@0.13.0.patch
 overrides:

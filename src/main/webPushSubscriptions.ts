@@ -1,9 +1,10 @@
-import { app, safeStorage, type Session } from 'electron'
+import { app, type Session } from 'electron'
 import { createECDH, ECDH, randomBytes, randomUUID } from 'node:crypto'
 import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import { decrypt } from 'http_ece'
 import type { NotificationReply, PublicSubscription, WorkerDelivery, WorkerRequest } from '@shared/webPush'
+import { canEncrypt, decrypt as openSaved, encrypt, finishBeforeQuit, oneAtATime } from './secrets'
 import { isolatedTestVault } from './vaultIsolation'
 import { PushTransport } from './webPushTransport'
 import { ChromiumPushTransport } from './chromiumPushTransport'
@@ -16,6 +17,7 @@ declare const __OPENARC_PUSH__: Provider | null
 type Entry = { scope: string; channel: string; subscription: PublicSubscription; receiver: ECDH; instance?: string }
 type Stored = Omit<Entry, 'receiver'> & { receiver: string }
 type Ledger = Provider & { version: 1; profile: string; identity: string; entries: Stored[] }
+type Reason = 'erase' | 'revoke' | 'refresh'
 type Pending = { key: string; channel: string; result: Promise<NotificationReply> }
 const limit = 256
 const maxBytes = 4 * 1024 * 1024
@@ -93,6 +95,12 @@ export class PushSubscriptions {
   private unavailable = false
   private differentProvider = false
   private readonly unsavedRemovals = new Map<string, string>()
+  // Starting and clearing keep the order they were asked in. The registry itself changes at once, and its file follows.
+  private readonly inTurn = oneAtATime()
+  private loading?: Promise<void>
+  private saving: Promise<void> = Promise.resolve()
+  /** Only the newest save writes the file. It holds everything the ones before it did. */
+  private turn = 0
 
   constructor(
     private file: string,
@@ -101,23 +109,27 @@ export class PushSubscriptions {
     private session: Session
   ) {}
 
-  start(): void {
-    if (this.started || this.stopped) return
-    this.load()
-    if (!this.service || this.unavailable) return
-    this.started = true
-    this.clear(scope => this.permission(new URL(scope).origin, true) !== 'granted', 'refresh')
-    if (this.entries.size) this.connect(this.service).start()
+  start(): Promise<void> {
+    return this.inTurn(async () => {
+      if (this.started || this.stopped) return
+      const loading = this.load()
+      if (loading) await loading
+      if (this.stopped || !this.service || this.unavailable) return
+      this.started = true
+      const erased = this.erase(scope => this.permission(new URL(scope).origin, true) !== 'granted', 'refresh')
+      if (this.entries.size) this.connect(this.service).start()
+      await erased
+    })
   }
 
-  private readLedger(): Ledger | undefined {
+  private async readLedger(): Promise<Ledger | undefined> {
     const folder = lstatSync(dirname(this.file), { throwIfNoEntry: false })
     if (!folder) return
     if (!folder.isDirectory()) throw Error()
     const info = lstatSync(this.file, { throwIfNoEntry: false })
     if (!info) return
-    if (!info.isFile() || info.size > maxBytes || !safeStorage.isEncryptionAvailable()) throw Error()
-    const state: Ledger = JSON.parse(safeStorage.decryptString(readFileSync(this.file)))
+    if (!info.isFile() || info.size > maxBytes) throw Error()
+    const state: Ledger = JSON.parse(await openSaved(readFileSync(this.file)))
     if (state.version !== 1 || state.profile !== basename(dirname(this.file)) || !Array.isArray(state.entries) || state.entries.length > limit ||
       typeof state.identity !== 'string' || !/^[\w-]{1,128}$/.test(state.identity) || state.entries.some(entry => !scopeOrigin(entry.scope))) throw Error()
     return state
@@ -125,14 +137,21 @@ export class PushSubscriptions {
 
   // Clearing browsing data can precede the asynchronous macOS permission check.
   // Read the store in that case without starting a connection.
-  private load(): void {
-    if (this.stopped || this.service) return
+  // Nothing to wait for once it is read, so a removal then takes effect at once.
+  private load(): Promise<void> | undefined {
+    if (this.loading || this.stopped || this.service) return this.loading
     const service = provider()
     if (!service) return
     this.service = service
+    return this.loading = this.readEntries(service).finally(() => { this.loading = undefined })
+  }
+
+  private async readEntries(service: Provider): Promise<void> {
+    const { turn } = this
     try {
-      const state = this.readLedger()
-      if (!state) return
+      const state = await this.readLedger()
+      // The file was replaced or removed while it was being decrypted.
+      if (!state || this.stopped || turn !== this.turn) return
       this.differentProvider = state.relay !== service.relay || state.origin !== service.origin || state.google !== service.google
       if (this.differentProvider) return
       if (service.google && !validIdentity(state.identity)) throw Error()
@@ -158,6 +177,7 @@ export class PushSubscriptions {
         this.entries.set(scope, { scope, channel, subscription: { endpoint, key, p256dh, auth }, receiver: pair, instance })
       }
     } catch {
+      if (this.stopped || turn !== this.turn) return
       this.entries.clear()
       this.identity = undefined
       this.unavailable = true
@@ -168,25 +188,32 @@ export class PushSubscriptions {
     return this.unavailable || this.unsavedRemovals.size > 0
   }
 
-  scopes(): string[] {
-    this.load()
+  async scopes(): Promise<string[]> {
+    await this.load()
     return [...this.entries.keys(), ...this.pending.keys()]
   }
 
-  private writeLedger(state?: Ledger): void {
+  private writeLedger(state?: Ledger): Promise<void> {
+    return this.saving = finishBeforeQuit(this.replaceFile(++this.turn, state?.entries.length ? state : undefined))
+  }
+
+  /** Removing the file happens at once. */
+  private async replaceFile(turn: number, state?: Ledger): Promise<void> {
+    const bytes = state && await encrypt(JSON.stringify(state)).catch(error => {
+      if (turn === this.turn) throw error
+    })
+    if (turn !== this.turn) return this.saving
+    if (bytes && (!bytes.length || bytes.length > maxBytes)) throw Error()
     const folder = dirname(this.file)
-    if (state?.entries.length) mkdirSync(folder, { recursive: true })
+    if (bytes) mkdirSync(folder, { recursive: true })
     const directory = lstatSync(folder, { throwIfNoEntry: false })
     if (!directory) return
     if (!directory.isDirectory()) throw Error()
-    if (!state?.entries.length) {
+    if (!bytes) {
       const info = lstatSync(this.file, { throwIfNoEntry: false })
       if (info && !info.isFile()) throw Error()
       return rmSync(this.file, { force: true })
     }
-    if (!safeStorage.isEncryptionAvailable()) throw Error()
-    const bytes = safeStorage.encryptString(JSON.stringify(state))
-    if (!bytes.length || bytes.length > maxBytes) throw Error()
     const temp = this.file + '.' + randomUUID()
     try {
       writeFileSync(temp, bytes, { flag: 'wx', mode: 0o600 })
@@ -196,12 +223,12 @@ export class PushSubscriptions {
     }
   }
 
-  private save(): void {
+  private async save(): Promise<void> {
     if (this.entries.size) {
       if (!this.identity || !this.service) throw Error()
       const entries = [...this.entries.values()].map(({ receiver, ...record }) => ({ ...record, receiver: receiver.getPrivateKey('base64url') }))
-      this.writeLedger({ version: 1, profile: basename(dirname(this.file)), ...this.service, identity: this.identity, entries })
-    } else this.writeLedger()
+      await this.writeLedger({ version: 1, profile: basename(dirname(this.file)), ...this.service, identity: this.identity, entries })
+    } else await this.writeLedger()
     this.differentProvider = false
     this.unsavedRemovals.clear()
   }
@@ -217,7 +244,7 @@ export class PushSubscriptions {
         this.retiring?.close()
         this.transport = undefined
         client.close()
-        this.clear(() => true, 'refresh')
+        void this.erase(() => true, 'refresh')
         for (const { scope, subscription } of previous) {
           if (this.permission(new URL(scope).origin) === 'granted') {
             void this.dispatch(scope, { type: 'pushsubscriptionchange', oldSubscription: subscription }).catch(() => false)
@@ -261,42 +288,44 @@ export class PushSubscriptions {
       if (!validKey(request.key)) return { error: 'InvalidAccessError' }
       return provider() ? {} : { error: 'NotSupportedError' }
     }
-    if (this.permission(origin) !== 'granted') {
-      if (request.op === 'get') return {}
-      return request.op === 'unsubscribe' ? { success: false } : { error: 'NotAllowedError' }
-    }
-    this.start()
-    const current = this.entries.get(scope)?.subscription
+    const denied = (): NotificationReply => request.op === 'get' ? {} : request.op === 'unsubscribe' ? { success: false } : { error: 'NotAllowedError' }
+    if (this.permission(origin) !== 'granted') return denied()
+    // Once started and idle there must be no gap, or a reset could miss this request.
+    const busy = this.started ? this.inTurn.busy() : this.start()
+    if (busy) await busy
+    if (this.stopped) return { error: 'InvalidStateError' }
+    if (this.permission(origin) !== 'granted') return denied()
+    // A registration counts once it is on disk.
+    const other = this.pending.get(scope)
+    const current = other ? undefined : this.entries.get(scope)?.subscription
     if (current && request.op !== 'unsubscribe') this.transport?.start()
     if (request.op === 'get') return current ? { subscription: current } : {}
     if (request.op === 'unsubscribe') {
       if (!request.endpoint || (current?.endpoint ?? this.unsavedRemovals.get(scope)) !== request.endpoint) return { success: false }
       // Retrying a failed write must leave a pending replacement for this scope alone.
-      const cleared = current ? this.clear(s => s === scope) : this.clear(() => false)
+      const cleared = await (current ? this.clear(s => s === scope) : this.clear(() => false))
       return cleared ? { success: true } : { error: 'AbortError' }
     }
     if (request.op !== 'subscribe') return { error: 'TypeError' }
     const key = request.key
     if (!validKey(key)) return { error: 'InvalidAccessError' }
     if (!this.service) return { error: 'NotSupportedError' }
-    try {
-      if (this.unavailable || !safeStorage.isEncryptionAvailable()) return { error: 'AbortError' }
-    } catch {
-      return { error: 'AbortError' }
-    }
+    if (this.unavailable) return { error: 'AbortError' }
     if (current) return current.key === key ? { subscription: current } : { error: 'InvalidStateError' }
-    const other = this.pending.get(scope)
     if (other) return other.key === key ? other.result : { error: 'InvalidStateError' }
     if (this.entries.size + this.pending.size >= limit) return { error: 'QuotaExceededError' }
     const channel = randomUUID()
-    const result = this.register(scope, origin, key, channel, this.connect(this.service))
+    const result = this.register(scope, origin, key, channel, this.service)
     this.pending.set(scope, { channel, key, result })
     return result
   }
 
-  private async register(scope: string, origin: string, key: string, channel: string, client: Receiver): Promise<NotificationReply> {
+  private async register(scope: string, origin: string, key: string, channel: string, service: Provider): Promise<NotificationReply> {
+    let client: Receiver | undefined
     let registered = false
     try {
+      if (!await canEncrypt() || this.stopped || this.pending.get(scope)?.channel !== channel) return { error: 'AbortError' }
+      client = this.connect(service)
       const instance = this.service?.google ? instanceID() : undefined
       const endpoint = await client.register(channel, key, origin, instance ?? '')
       registered = true
@@ -306,8 +335,8 @@ export class PushSubscriptions {
       const receiver = createECDH('prime256v1')
       const subscription = { endpoint, key, p256dh: receiver.generateKeys('base64url'), auth: randomBytes(16).toString('base64url') }
       this.entries.set(scope, { scope, channel, subscription, receiver, instance })
-      this.save()
-      return { subscription }
+      await this.save()
+      return this.entries.get(scope)?.channel === channel ? { subscription } : { error: 'AbortError' }
     } catch {
       if (this.entries.get(scope)?.channel === channel) this.entries.delete(scope)
       return { error: 'AbortError' }
@@ -315,7 +344,7 @@ export class PushSubscriptions {
       if (this.pending.get(scope)?.channel === channel) {
         this.pending.delete(scope)
         // The transport handles rejected registrations. An extra unregister would reconnect after a 4774 close.
-        if (registered && !this.entries.has(scope)) client.unregister(channel)
+        if (registered && !this.entries.has(scope)) client?.unregister(channel)
         this.closeIdle()
       }
     }
@@ -335,32 +364,46 @@ export class PushSubscriptions {
     })
   }
 
-  clear(matches?: (scope: string) => boolean, reason: 'erase' | 'revoke' | 'refresh' = 'erase'): boolean {
+  /** True once the file agrees. Clearing everything takes effect at once. */
+  async clear(matches?: (scope: string) => boolean, reason: Reason = 'erase'): Promise<boolean> {
     if (this.stopped) return false
-    const retry = reason === 'erase' && this.unavailable
-    if (matches) this.load()
+    if (!matches) return this.erase(undefined, reason)
+    return this.inTurn(async () => {
+      if (this.loading) await this.loading
+      const retry = reason === 'erase' && this.unavailable
+      const loading = this.load()
+      if (loading) await loading
+      return !this.stopped && this.erase(matches, reason, retry)
+    })
+  }
+
+  private async erase(matches: ((scope: string) => boolean) | undefined, reason: Reason, retry = false): Promise<boolean> {
     for (const [controller, scope] of this.deliveries) if (!matches || matches(scope)) controller.abort()
     const count = this.entries.size
+    const channels = new Set<string>()
     for (const records of [this.pending, this.entries]) {
       for (const [scope, record] of records) {
         if (matches && !matches(scope)) continue
         if ('subscription' in record) this.unsavedRemovals.set(scope, record.subscription.endpoint)
         records.delete(scope)
-        this.transport?.unregister(record.channel)
+        channels.add(record.channel)
       }
     }
+    for (const channel of channels) this.transport?.unregister(channel)
     this.closeIdle()
     try {
       if (!matches || this.entries.size !== count || (reason === 'erase' && this.unsavedRemovals.size)) {
-        this.save()
+        await this.save()
         this.unavailable = false
       } else if (reason !== 'refresh' && (!this.service || this.differentProvider || this.unavailable)) {
         // A previous build's subscriptions must be erasable without activating its relay.
         if (this.unavailable && !retry) return false
-        const state = this.readLedger()
-        if (state) {
+        const { turn } = this
+        const state = await this.readLedger()
+        // A registration or a full reset that got in first has already replaced these.
+        if (state && turn === this.turn) {
           const entries = state.entries.filter(entry => !matches(entry.scope))
-          if (entries.length !== state.entries.length) this.writeLedger({ ...state, entries })
+          if (entries.length !== state.entries.length) await this.writeLedger({ ...state, entries })
         }
         if (this.unavailable) {
           this.unavailable = false
@@ -375,8 +418,13 @@ export class PushSubscriptions {
     }
   }
 
+  /** One more try for removals that could not be saved. */
+  retrySave(): void {
+    if (this.unsavedRemovals.size) void this.clear(() => false)
+  }
+
+  /** Saves under way still finish. */
   dispose(): void {
-    if (this.unsavedRemovals.size) this.clear(() => false)
     this.stopped = true
     for (const controller of this.deliveries.keys()) controller.abort()
     this.pending.clear()

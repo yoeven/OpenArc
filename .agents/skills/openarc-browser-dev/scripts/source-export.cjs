@@ -16,7 +16,7 @@ for (const key of Object.keys(process.env)) if (key.startsWith('GIT_')) delete p
 process.env.GIT_CONFIG_GLOBAL = '/dev/null'
 process.env.GIT_CONFIG_NOSYSTEM = '1'
 delete process.env.OPENARC_RELEASE_REPOSITORY
-const manifest = { version: '0.2.0', author: { name: 'OpenArc contributors' }, license: 'GPL-3.0-only' }
+const manifest = { version: '0.2.0', author: { name: 'OpenArc contributors' }, license: 'MIT' }
 const account = ['person', 'unreserved.tld'].join('@')
 const github = 'https://github.com/'
 const project = 'fixture-distributor/browser'
@@ -53,7 +53,7 @@ const author = png(1024, pngChunk('tEXt', Buffer.from('Author\0' + marker)))
 const compressed = pngChunk('zTXt', Buffer.concat([Buffer.from('Author\0\0'), deflateSync(marker)]))
 const embedded = item('icns', large, item('ic11', png(32, compressed)))
 const artist = Buffer.concat([Buffer.from('4d4d002a000000080001013b0002', 'hex'), uint32(marker.length + 1), uint32(26), uint32(0), Buffer.from(marker + '\0')])
-const icons = new Map([['build/icon.png', master], ['build/icon-classic.png', master], ['build/icon.icns', set]])
+const icons = new Map([['build/icon.png', master], ['build/icon.icns', set]])
 
 const directory = mkdtempSync(join(tmpdir(), 'oa-source-export-'))
 const root = join(directory, 'repo')
@@ -104,7 +104,7 @@ try {
     entries.set(entry.path.slice(entry.path.indexOf('/') + 1), { mode: entry.mode, body: entry.text() })
   }
   assert.equal(entries.size, first.files)
-  assert.equal(entries.size, 25 + shared.length + buildInputs.length)
+  assert.equal(entries.size, 24 + shared.length + buildInputs.length)
   for (const name of ['LICENSE', ...buildInputs, ...shared, patch, 'build/icon-privacy.cjs', ...icons.keys(), 'build/licenses/README.md', 'build/licenses/example.txt', fixture + '/page.css']) assert.ok(entries.has(name))
   assert.ok(![...entries.values()].some(entry => entry.body === 'omitted'))
   assert.equal(entries.get('src/main/index.ts').body, 'working tree')
@@ -131,7 +131,6 @@ try {
   }
   for (const [name, bytes] of [
     ['build/icon.png', author],
-    ['build/icon-classic.png', author],
     ['build/icon.png', png(1024, pngChunk('eXIf', artist))],
     ['build/icon.png', Buffer.concat([master, Buffer.from(marker)])],
     ['build/icon.png', Buffer.concat([master.subarray(0, -12), pngChunk('IDAT', Buffer.from(marker)), master.subarray(-12)])],

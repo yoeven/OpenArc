@@ -45,7 +45,6 @@ export const DEFAULT_SETTINGS: Settings = {
   warnBeforeQuit: true,
   searchSuggestions: true,
   restoreSession: true,
-  dockIcon: null,
   defaultZoom: 1,
   spellcheck: true,
   spellcheckLanguages: [],

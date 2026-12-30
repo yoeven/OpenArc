@@ -1,7 +1,7 @@
 # OpenArc design tokens
 
 The original measurements come from local reference recordings (Retina, 3600x2338 px = 1800x1169 pt, 2x scale).
-On 29 Dec 2026 the recordings of stock Arc from 22 Oct 2026 were measured again, one 60 Hz frame at a time. Rows marked **22 Oct** use those values and give the earlier reading. They cover a hidden sidebar and dark Spaces. ArcMod has not confirmed them yet.
+On 29 Dec 2026 the recordings of stock Arc from 22 Oct 2026 were measured again, one 60 Hz frame at a time. Rows marked **22 Oct** use those values and give the earlier reading. They cover a hidden sidebar and dark Spaces. A current Arc build has not confirmed them yet.
 Dimensions are in points (CSS px). The tables distinguish live measurements from OpenArc design choices. With local recordings in `video_samples/`, regenerate frames with `pnpm reference:frames`.
 
 ## Window
@@ -83,13 +83,13 @@ The first pass stepped through the recording by eye. Rows marked **22 Oct** repl
 
 | Interaction | Timing |
 | --- | --- |
-| Command Bar open | **22 Oct.** Complete on its first frame, centred and compact. ArcMod 1.168.0 did the same at 60 fps on 29 Dec. First read as a ~110 ms fade and scale. |
-| Command Bar close | **22 Oct.** Gone on the next frame, also in ArcMod on 29 Dec. First read as a ~80 ms fade. |
+| Command Bar open | **22 Oct.** Complete on its first frame, centred and compact. Arc 1.168.0 did the same at 60 fps on 29 Dec. First read as a ~110 ms fade and scale. |
+| Command Bar close | **22 Oct.** Gone on the next frame, also in Arc 1.168.0 on 29 Dec. First read as a ~80 ms fade. |
 | Sidebar hover reveal | **22 Oct.** Slides in over ~250 ms and passes its resting edge by 4 pt. Slides out in ~117 ms. The traffic lights move with it. Samples in shared/motion.ts. First read as a ~180 ms spring (520/42). |
 | Sidebar dock/undock | ~90 ms including the first frame, 17 Dec live trace in shared/motion.ts |
 | Space swipe | follows finger, release spring (stiffness 300, damping 32) |
 | Tab archive | ~220ms height collapse + fade |
-| Site Controls, theme picker | **22 Oct.** Grow from nothing at the pointer tip with a spring (stiffness 404, damping 32), peaking at ~102%. ArcMod on 29 Dec peaked at 101.7% and settled after ~400 ms. Opacity follows the scale. Site Controls shrinks back into the pointer in ~250 ms, ~200 of them visible. First read as a ~140 ms fade from 0.96. |
+| Site Controls, theme picker | **22 Oct.** Grow from nothing at the pointer tip with a spring (stiffness 404, damping 32), peaking at ~102%. Arc 1.168.0 on 29 Dec peaked at 101.7% and settled after ~400 ms. Opacity follows the scale. Site Controls shrinks back into the pointer in ~250 ms, ~200 of them visible. First read as a ~140 ms fade from 0.96. |
 | Popovers without a pointer | ~140 ms fade + scale from 0.96, origin top-left | First reading, not measured again. |
 | Peek | Live measurement 17 Dec 2026, centred scale ~0.5 to 1, near full size by 200 ms, settles by 300 ms. Shrink and fade over ~200 ms on close. |
 | Copy Link repeat | Top centre stays fixed. Shrink to ~49% by 105 ms, rebound to ~104% near 300 ms. |

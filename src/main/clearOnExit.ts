@@ -54,7 +54,7 @@ export async function clearOnExit(ses: Session, mode: 'allow' | 'clear', domains
           originMatchingMode: 'origin-in-all-contexts'
         })
         forgetLocalStorage(ses, origin => origins.has(origin))
-        clearWebNotifications(ses, origin => origins.has(origin))
+        await clearWebNotifications(ses, origin => origins.has(origin))
       })
       // Electron includes Cache Storage and HTTP cache in 'cache'. A first-party key misses embedded caches.
       await remove(() => ses.clearData({ dataTypes: ['cache'], origins: list, originMatchingMode: 'origin-in-all-contexts' }))

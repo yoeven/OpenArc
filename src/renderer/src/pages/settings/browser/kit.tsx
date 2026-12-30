@@ -2,9 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { Check, Info, Trash2 } from 'lucide-react'
 import type { BrowserInfo, Settings } from '@shared/types'
 import { invoke } from '../../../lib/api'
-import { useStore } from '../../../lib/store'
 import { Modal } from '../Modal'
-import { DEFAULT_ICON, IconPreview, VARIANTS } from '../IconPane'
 
 export interface PageProps {
   settings: Settings
@@ -684,12 +682,6 @@ export function RemoveItem({ title, onRemove, children }: { title: string; onRem
       )}
     </>
   )
-}
-
-/** The app icon, in the variant chosen for the Dock. */
-export function Logo({ size }: { size: number }): React.JSX.Element {
-  const id = useStore((s) => s.app?.settings.dockIcon) ?? DEFAULT_ICON
-  return <IconPreview variant={VARIANTS.find((v) => v.id === id) ?? VARIANTS[0]} size={size} />
 }
 
 export function OpenArcMark({ size = 20 }: { size?: number }): React.JSX.Element {

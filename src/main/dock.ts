@@ -1,8 +1,6 @@
 import { app, nativeImage } from 'electron'
-import { existsSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
-
-const iconFile = (): string => join(app.getPath('userData'), 'dock-icon.png')
 
 let iconReady = false
 
@@ -19,25 +17,7 @@ export function prepareDockProgress(): boolean {
   return true
 }
 
-/** Applies (and remembers) a custom dock icon; null restores the bundle icon. */
-export function applyDockIcon(dataUrl: string | null): void {
-  if (process.platform !== 'darwin' || !app.dock) return
-  if (!dataUrl) {
-    rmSync(iconFile(), { force: true })
-    iconReady = false
-    app.dock.setIcon(nativeImage.createEmpty())
-    return
-  }
-  const image = nativeImage.createFromDataURL(dataUrl)
-  writeFileSync(iconFile(), image.toPNG())
-  app.dock.setIcon(image)
-  iconReady = !image.isEmpty()
-}
-
-export function restoreDockIcon(): void {
-  if (process.platform !== 'darwin' || !app.dock || !existsSync(iconFile())) return
-  const image = nativeImage.createFromPath(iconFile())
-  if (image.isEmpty()) return
-  app.dock.setIcon(image)
-  iconReady = true
+/** Older versions could save another Dock icon. The app now has one, so drop the saved copy. */
+export function discardCustomDockIcon(): void {
+  rmSync(join(app.getPath('userData'), 'dock-icon.png'), { force: true })
 }

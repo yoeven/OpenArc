@@ -1,11 +1,9 @@
 // Exercise the signed-app comparison and volume lifecycle without mounting a disk.
 const assert = require('node:assert/strict')
 const { copyFile, chmod, mkdir, mkdtemp, rm, symlink, writeFile } = require('node:fs/promises')
-const { createRequire } = require('node:module')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const { appContents, compareVolume, compareArchive } = require('../../../../build/archive-check.cjs')
-const builderRequire = createRequire(createRequire(require.resolve('electron-builder')).resolve('app-builder-lib'))
 
 async function check(root) {
   const app = join(root, 'OpenArc.app')
@@ -20,7 +18,7 @@ async function check(root) {
   const icon = join(root, '.VolumeIcon.icns')
   const finder = join(root, '.DS_Store')
   await copyFile('build/icon.icns', icon)
-  await copyFile(builderRequire.resolve('dmg-builder/templates/background.tiff'), join(root, '.background.tiff'))
+  await copyFile('build/dmg-background.tiff', join(root, '.background.tiff'))
   await writeFile(finder, 'finder')
   const compare = () => compareVolume(root, expected)
   await compare()

@@ -70,6 +70,7 @@ Internal pages (`openarc://…`): `src/renderer/src/pages/*` (`BrowserSettings`,
 | `updater.ts` | Update checks; loads `electron-updater` on the first real check |
 | `store.ts` | State, defaults (`DEFAULT_SETTINGS`), atomic persistence and backup, scoped downloads, broadcast (`update` for general changes, `updateWindow` for a window and its last session, `patchTab` for one tab), `readSavedState` |
 | `windows.ts` | `BrowserWindowController`: the glass window, views, slots, overlay, Command Bar backdrop snapshots, HUDs (swipe prewarms once navigation history exists), sidebar collapse, Split View, Peek, hover watch, `popupMenu`, traffic lights, the `OA_TEST_WINDOW` test hook |
+| `viewLayers.ts` | Sets a view's background and corners without the hidden full-window copy Electron paints in the main process |
 | `webPrompt.ts` | Validates the requesting frame, resolves its window, manages the native text sheet and handles leave confirmations with `tabs.ts`. `preload/prompt.ts` is part of the tab preload and a separate preload for native popup windows. `native/windows.m` owns the AppKit sheet. Test it with `scripts/web-dialogs.cjs` and `scripts/prompt-test.m`. |
 | `tabs.ts` | Tab views, initial web navigation gates, navigation events, sleep/wake, live state, error pages hook, media, zoom |
 | `startupRecovery.ts`, `index.ts` | The primary instance tracks clean exit with an empty `SessionRunning` marker. An interrupted launch suppresses preconnect and automatic selection. Only the original regular main shell can accept the current offer. |
@@ -79,7 +80,7 @@ Internal pages (`openarc://…`): `src/renderer/src/pages/*` (`BrowserSettings`,
 | `pdfPrint.ts` | The hidden window that prints a PDF with added or removed text. `pageOutput.ts` checks the owning tab, opens it and closes it. |
 | `ipc.ts` | Action handlers for `src/shared/actions.ts` |
 | `commands.ts` | Menu/shortcut command ids → behaviour; tab, multi-tab, split, folder and Space menus |
-| `menu.ts`, `shortcuts.ts` | App menu; reserved shortcuts caught in `before-input-event` |
+| `menu.ts`, `shortcuts.ts` | App menu. `shortcuts.ts` takes only `RESERVED` keys before a page. It notes the others as offered, and `takeMenuKey` decides when they come back through the menu. |
 | `contextMenu.ts` | Chrome-style page context menus |
 | `errorPages.ts` | Certificate interstitial and net error pages |
 | `siteControls.ts` | Share, capture, extension activation, site menu, dev-mode toggle, reload menu |
@@ -94,8 +95,9 @@ Internal pages (`openarc://…`): `src/renderer/src/pages/*` (`BrowserSettings`,
 | `widevine.ts`, `preload/widevine.ts` | Shared startup readiness and the bounded retry for early Widevine capability requests. Compare the request start with installation completion and revalidate the document before returning the retry signal. |
 | `browserSettings.ts` | Backend for the settings page (memory list, unload, keep-active, clear data…) |
 | `archive.ts` | Auto-archive and Memory Saver timer |
-| `importers.ts`, `chromiumCrypto.ts`, `storageImport.ts` | ArcMod and Arc Spaces, tabs, themes, settings, shortcuts and history, plus consent-driven cookie (v20/v24), `Login Data` HTTPS password and staged website data imports (with `pre-import-*` backup and `safeStorage` session-cookie restore across restart) for Arc, ArcMod, Chrome, Brave and Edge. Safari stays bookmarks and history only. See [merge rules](electron-gotchas.md#importers-srcmainimportersts). |
+| `importers.ts`, `chromiumSession.ts`, `chromiumCrypto.ts`, `storageImport.ts` | ArcMod and Arc Spaces, tabs, themes, settings, shortcuts and history, plus consent-driven cookie (v20/v24), `Login Data` HTTPS password and staged website data imports (with `pre-import-*` backup and `safeStorage` session-cookie restore across restart) for Arc, ArcMod, Chrome, Brave and Edge. `chromiumSession.ts` reads open tabs from Chrome, Brave and Edge. Safari stays bookmarks and history only. See [merge rules](electron-gotchas.md#importers-srcmainimportersts). |
 | `importAppearance.ts`, `siteAppearance.ts`, `preload/tabInit.ts`, `preload/siteAppearance.ts` | The site exporter, JSON review and profile-specific queue use the same display rules. Reserve tab settings in memory for one top frame. Apply Web Storage on the matching HTTPS origin before scripts. After DOM readiness, check existing database stores and the optional theme cookie. Acknowledge each completed area separately. |
+| `secrets.ts` | The only caller of Keychain encryption. Also the turn queue for encrypted stores and the list of saves a quit waits for |
 | `passwordManager.ts`, `passwordVault.ts` | Native owner check and secure editor, encrypted profile vault, direct browser migration and authenticated HTTPS save and fill. `autofill.ts` and the page preload connect trusted form submissions and selected logins with the overlay and HUD. Password CSV import and export are excluded. Settings receives metadata only. |
 | `extensions.ts` | Per-profile extension ownership. Store installs, updates and user actions share a queue during activation. The `electron-chrome-web-store` patch verifies new packages before discovery. |
 | `passkeys.ts` | Built-in WebAuthn authenticator and passkey vault (page bridge: `src/preload/passkeys.ts`, which replicates Blink's WebAuthn checks and routes to the proxy, the vault or Electron) |

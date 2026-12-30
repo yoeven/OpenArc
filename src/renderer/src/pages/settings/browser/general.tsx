@@ -6,6 +6,7 @@ import { proxyServer } from '@shared/networkPreferences'
 import { TRANSLATE_LANGUAGES, translateCode, translateLanguageName } from '@shared/translate'
 import { SEARCH_ENGINES, SITE_SEARCHES, siteSearchError, type SiteShortcut } from '@shared/urls'
 import { zoomLevels } from '@shared/zoom'
+import { AppIcon } from '../../../components/AppIcon'
 import { invoke } from '../../../lib/api'
 import { useStore } from '../../../lib/store'
 import {
@@ -17,7 +18,6 @@ import {
   Group,
   Hl,
   IconButton,
-  Logo,
   openTab,
   RadioGroup,
   Row,
@@ -637,7 +637,7 @@ export function AboutPage({ settings, info, searching }: PageProps): React.JSX.E
     <>
       <Group title="About OpenArc">
         <div className="flex min-h-[72px] items-center gap-4 px-5 py-3">
-          <Logo size={40} />
+          <AppIcon size={40} />
           <span className="text-[18px] leading-6">OpenArc</span>
         </div>
         <Row
@@ -679,7 +679,8 @@ export function AboutPage({ settings, info, searching }: PageProps): React.JSX.E
       {!searching && (
         <footer className="px-1 pt-6 text-[12px] leading-[18px]" style={{ color: 'var(--cr-text2)' }}>
           <div>OpenArc</div>
-          <div>Copyright {new Date().getFullYear()} OpenArc contributors. Licensed under the GNU General Public License v3.</div>
+          <div>Copyright {new Date().getFullYear()} OpenArc contributors. OpenArc is open source under the MIT License.</div>
+          <div>This build includes electron-chrome-extensions, so it is distributed under the GNU General Public License v3.</div>
           <div>OpenArc is made possible by the Chromium open source project, Electron, and other open source software.</div>
         </footer>
       )}

@@ -3,6 +3,7 @@ import { acceleratorFor, COMMANDS_BY_ID } from '@shared/commands'
 import { HOMEPAGE } from '@shared/help'
 import { runCommand, setDefaultBrowser } from './commands'
 import { settingsWindow } from './ipc'
+import { CONTEXTUAL_ALIASES, tabMenuKey, takeMenuKey, UNLISTED } from './shortcuts'
 import { store } from './store'
 import { checkForUpdates } from './updater'
 import { windows } from './windows'
@@ -95,7 +96,7 @@ function item(id: string, label?: string, extra: Partial<MenuItemConstructorOpti
   return {
     label: label ?? COMMANDS_BY_ID[id]?.title ?? id,
     accelerator: acceleratorFor(id, store.state.settings.shortcuts),
-    click: (_, target) => menuCommand(id, target),
+    click: (_, target, event) => { if (!event.triggeredByAccelerator || takeMenuKey(id)) menuCommand(id, target) },
     ...extra
   }
 }
@@ -106,8 +107,28 @@ function numbered(prefix: 'tab.select' | 'space.select' | 'split.focus', modifie
     accelerator: `${modifier}+${i + 1}`,
     visible: false,
     acceleratorWorksWhenHidden: true,
-    click: (_, target) => menuCommand(prefix, target, i + 1)
+    click: (_, target) => { if (takeMenuKey(prefix)) menuCommand(prefix, target, i + 1) }
   }))
+}
+
+const HIDDEN = { visible: false, acceleratorWorksWhenHidden: true }
+
+/** Edit › Undo and Redo, whose keys also undo tab actions where there is no text to edit. */
+function textEdit(command: 'tab.undo' | 'tab.redo', label: string, accelerator: string, selector: string): MenuItemConstructorOptions {
+  return {
+    label,
+    accelerator,
+    click: (_, target, event) => {
+      if (!event.triggeredByAccelerator || !tabMenuKey(command)) Menu.sendActionToFirstResponder(selector)
+      else if (takeMenuKey(command)) menuCommand(command, target)
+    }
+  }
+}
+
+/** Edit › Undo and Redo hold ⌘Z and ⇧⌘Z for both. macOS runs either item when two have the same key, so these show only another one. */
+function tabStep(id: 'tab.undo' | 'tab.redo'): MenuItemConstructorOptions {
+  const accelerator = acceleratorFor(id, store.state.settings.shortcuts)
+  return item(id, undefined, { accelerator: accelerator === COMMANDS_BY_ID[id].accelerator ? undefined : accelerator })
 }
 
 /** What the menu shows from the store, besides shortcuts (settings.update rebuilds for those). */
@@ -117,6 +138,7 @@ let lastMenuSignature = ''
 export function rebuildMenu(): void {
   lastMenuSignature = menuSignature()
   const isMac = process.platform === 'darwin'
+  const { shortcuts } = store.state.settings
   const template: MenuItemConstructorOptions[] = [
     ...(isMac
       ? [
@@ -163,8 +185,9 @@ export function rebuildMenu(): void {
     {
       label: 'Edit',
       submenu: [
-        { role: 'undo' },
-        { role: 'redo' },
+        ...(isMac
+          ? [textEdit('tab.undo', 'Undo', 'Cmd+Z', 'undo:'), textEdit('tab.redo', 'Redo', 'Shift+Cmd+Z', 'redo:')]
+          : [{ role: 'undo' as const }, { role: 'redo' as const }]),
         { type: 'separator' },
         { role: 'cut' },
         { role: 'copy' },
@@ -206,7 +229,7 @@ export function rebuildMenu(): void {
             item('devtools.console'),
             item('devtools.network'),
             item('devtools.inspect', 'Inspect Element'),
-            item('site.devMode', undefined, { registerAccelerator: false }),
+            item('site.devMode'),
             { type: 'separator' },
             { label: 'Inspect Browser UI', click: () => menuBrowser()?.shell.webContents.openDevTools() },
             { label: 'Inspect Overlay UI', click: () => menuBrowser()?.uiContents()[1]?.openDevTools() },
@@ -258,9 +281,9 @@ export function rebuildMenu(): void {
         item('tab.back'),
         item('tab.forward'),
         { type: 'separator' },
-        // Shown here but matched in shortcuts.ts, so Edit > Undo/Redo keep ⌘Z/⇧⌘Z for text fields.
-        item('tab.undo', undefined, { registerAccelerator: false }),
-        item('tab.redo', undefined, { registerAccelerator: false }),
+        ...CONTEXTUAL_ALIASES.map(({ command, accelerator }) => item(command, undefined, { accelerator, ...HIDDEN })),
+        tabStep('tab.undo'),
+        tabStep('tab.redo'),
         item('little.moveToSpace'),
         ...numbered('tab.select', 'CmdOrCtrl', (n) => `Select Tab ${n}`),
         ...numbered('split.focus', 'Ctrl+Shift', (n) => `Focus Split ${n}`).slice(0, 4)
@@ -276,7 +299,7 @@ export function rebuildMenu(): void {
     },
     {
       label: 'Window',
-      submenu: [item('window.minimize'), { role: 'zoom' }, { type: 'separator' }, item('littleArc.open'), { type: 'separator' }, { role: 'front' }]
+      submenu: [item('window.minimize'), { role: 'zoom' }, { type: 'separator' }, item('littleArc.open'), { type: 'separator' }, { role: 'front' }, ...UNLISTED.filter(id => acceleratorFor(id, shortcuts)).map(id => item(id, undefined, HIDDEN))]
     },
     {
       role: 'help',

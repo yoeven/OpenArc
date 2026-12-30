@@ -97,6 +97,7 @@ module.exports = async (req, dir) => {
     if (!await ui('!!document.querySelector("dialog:modal [role=progressbar]")')) throw Error('Missing onboarding progress bar. Verify out/ was rebuilt with the current onboarding renderer.')
     await delay(450)
     checks.welcomeLayout = await layout()
+    checks.welcomeIcon = await ui('[...document.querySelectorAll("dialog:modal img")].every(i => i.complete && i.naturalWidth === 1024) && !!document.querySelector("dialog:modal [data-foil]")')
     checks.welcome = await ui('document.querySelector("dialog:modal").contains(document.activeElement)')
     await key('Escape')
     checks.stillWelcome = await heading('Welcome')
@@ -142,6 +143,7 @@ module.exports = async (req, dir) => {
     let defaultCount = 0
     shell.ipc.handle('action', async (_, action, payload) => {
       if (action === 'onboarding.probe') return 'intercepted'
+      if (action === 'app.importAccess') return { granted: true }
       if (action === 'app.importProfiles') return [{ id: 'Default', name: 'Default' }]
       if (action === 'app.importBackup') return null
       if (action === 'app.importPreview') {

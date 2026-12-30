@@ -99,14 +99,14 @@ function inventory(archive) {
 }
 
 function notices(resources) {
-  const gpl = read(join(root, 'LICENSE'))
+  const gpl = included('GPL-3.0')
   if (createHash('sha256').update(gpl).digest('hex') !== '3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986') throw Error('Expected the unmodified GPLv3 text')
   const version = read(join(electron, 'dist/version')).trim()
   const pinned = require('../package.json').devDependencies.electron
   if ('github:castlabs/electron-releases#v' + version !== pinned) throw Error('Runtime licenses do not match the pinned castLabs Electron')
   const packages = inventory(join(resources, 'app.asar'))
   const sections = [
-    'OpenArc uses the GNU General Public License version 3 only. See LICENSE.\nThe two electron-chrome libraries include OpenArc modifications in the source tree’s patches directory.',
+    'OpenArc is open source under the MIT License. See LICENSE.\nThis build includes electron-chrome-extensions, so it is distributed under the GNU General Public License version 3. See LICENSE.GPL-3.0.txt.\nThe two electron-chrome libraries include OpenArc modifications in the source tree’s patches directory.',
     'castLabs Electron ' + version + '\nhttps://github.com/castlabs/electron-releases\n\n' + read(join(electron, 'LICENSE')),
     'Electron and Chromium dependencies\nSee LICENSE.electron.txt and LICENSES.chromium.html.',
     'Chromium translation driver\nCopyright 2014 The Chromium Authors\n\nChromium autofill patterns\nCopyright 2025 The Chromium Authors\n\n' + included('Chromium'),
@@ -116,7 +116,8 @@ function notices(resources) {
     ...packages.map(({ id, license, text }) => id + (license ? ' (' + license + ')' : '') + '\n\n' + text)
   ]
   return {
-    LICENSE: gpl,
+    LICENSE: read(join(root, 'LICENSE')),
+    'LICENSE.GPL-3.0.txt': gpl,
     'LICENSE.electron.txt': read(join(electron, 'dist/LICENSE')),
     'LICENSES.chromium.html': read(join(electron, 'dist/LICENSES.chromium.html')),
     'THIRD-PARTY-NOTICES.txt': sections.map(text => text.trimEnd()).join('\n\n' + '-'.repeat(72) + '\n\n') + '\n'

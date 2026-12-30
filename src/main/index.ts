@@ -1,7 +1,7 @@
 import { nativeWindows } from './nativeWindows'
 import { linkDestination, savedLinkSpace } from '@shared/linkRouting'
 import { mark } from './perf'
-import { app, autoUpdater, components, dialog, nativeTheme, protocol, safeStorage, session } from 'electron'
+import { app, autoUpdater, components, dialog, nativeTheme, protocol, session } from 'electron'
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -16,9 +16,11 @@ import { watchGpuRecovery } from './gpuRecovery'
 import { registerIpc } from './ipc'
 import { watchLittleArcGlobalShortcut } from './littleArcShortcut'
 import { rebuildMenu, watchMenuInputs } from './menu'
-import { restoreDockIcon } from './dock'
+import { discardCustomDockIcon } from './dock'
 import { cleanUserAgent, initProfiles, preconnectRestoredTabs, privateDownloadsOnQuit, profileSession, usedProfileSessions } from './profiles'
 import { applyPendingStorageImports, dropImportBackups, hasPendingSessionCookies, restorePendingSessionCookies } from './storageImport'
+import { canEncrypt, unfinishedSaves } from './secrets'
+import { retryNotificationSaves } from './webNotifications'
 import { flushLocalIndexes } from './siteData'
 import { beginSession, offerStartupRecovery } from './startupRecovery'
 import { store } from './store'
@@ -178,19 +180,14 @@ function widevineReady(): { startup: Promise<void>; installed: Promise<boolean> 
 // Chromium deletes every cookie it can't decrypt. A refused Keychain read has to stop launch before a profile opens.
 // Cookies and the async encryptor share one key read per process, so this never asks twice.
 async function keychainReady(): Promise<boolean> {
-  try {
-    await safeStorage.encryptStringAsync('check')
-    return true
-  } catch {
-    return dialog.showMessageBoxSync({
-      type: 'warning',
-      message: 'OpenArc can’t open its Keychain item',
-      detail: 'Quit, reopen OpenArc and choose Always Allow for “OpenArc Safe Storage”.\n\nIf you continue without it, you will be signed out of every site.',
-      buttons: ['Quit OpenArc', 'Continue and Sign Out'],
-      defaultId: 0,
-      cancelId: 0
-    }) === 1
-  }
+  return await canEncrypt() || dialog.showMessageBoxSync({
+    type: 'warning',
+    message: 'OpenArc can’t open its Keychain item',
+    detail: 'Quit, reopen OpenArc and choose Always Allow for “OpenArc Safe Storage”.\n\nIf you continue without it, you will be signed out of every site.',
+    buttons: ['Quit OpenArc', 'Continue and Sign Out'],
+    defaultId: 0,
+    cancelId: 0
+  }) === 1
 }
 
 if (primary) app.whenReady().then(async () => {
@@ -239,7 +236,7 @@ if (primary) app.whenReady().then(async () => {
     if (store.state.settings.shareThemeData) tabs.syncAllThemeData()
   })
 
-  restoreDockIcon()
+  discardCustomDockIcon()
   mark('setup-done')
   const main = windows.createMain({ blank: !restore })
   if (interrupted) offerStartupRecovery(main)
@@ -330,6 +327,9 @@ app.prependListener('will-quit', (event: Electron.Event) => {
     if (rule && (rule.mode === 'clear' || rule.domains?.length)) tasks.push(clearOnExit(ses, rule.mode, rule.domains))
     if (rule?.mode === 'clear') tasks.push(dropImportBackups(id))
   }
+  retryNotificationSaves()
+  const saves = unfinishedSaves()
+  if (saves) tasks.push(saves)
   if (!tasks.length) return
   event.preventDefault()
   closingData = 'waiting'

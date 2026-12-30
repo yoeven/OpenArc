@@ -300,8 +300,6 @@ export interface Settings {
   warnBeforeQuit: boolean
   searchSuggestions: boolean
   restoreSession: boolean
-  /** Dock icon variant id, null for the default icon. */
-  dockIcon: string | null
   /** Zoom factor for pages without their own zoom level. */
   defaultZoom: number
   spellcheck: boolean

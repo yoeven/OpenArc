@@ -116,7 +116,7 @@ function launch(args = [], { platform, isPackaged = true, isolated = false, encr
     './ipc': { registerIpc: noop },
     './commands': { refreshDefaultBrowser: noop },
     './menu': { rebuildMenu: noop, watchMenuInputs: noop },
-    './dock': { restoreDockIcon: noop },
+    './dock': { discardCustomDockIcon: noop },
     './archive': { startMaintenance: noop },
     './updater': { scheduleUpdateChecks: noop },
     './littleArcShortcut': { watchLittleArcGlobalShortcut: noop },
@@ -133,6 +133,8 @@ function launch(args = [], { platform, isPackaged = true, isolated = false, encr
     )
     return result
   }
+  const secrets = mocks['./secrets'] = load('secrets')
+  mocks['./webNotifications'] = { retryNotificationSaves() { store.retriedSaves = (store.retriedSaves ?? 0) + 1 } }
   const settings = mocks['./browserSettings'] = load('browserSettings')
   mocks['./clientCertificates'] = load('clientCertificates')
   mocks['./gpuRecovery'] = load('gpuRecovery')
@@ -151,7 +153,7 @@ function launch(args = [], { platform, isPackaged = true, isolated = false, encr
     await tick()
     assert.deepEqual(opened.splice(0), [['main', { blank: true }]])
   }
-  return { app, autoUpdater, prompts, store, bounds, saved, windows, restart: settings.relaunch, start, sessions, cleanup, backups, help, timers, warnings, opened, steps, ready: startup.resolve }
+  return { secrets, app, autoUpdater, prompts, store, bounds, saved, windows, restart: settings.relaunch, start, sessions, cleanup, backups, help, timers, warnings, opened, steps, ready: startup.resolve }
 }
 
 for (const warnBeforeQuit of [false, true]) {
@@ -363,6 +365,17 @@ async function run() {
   idle.store.state.profiles = [{ id: 'default' }, { id: 'unused', cookieRules: { onExit: { mode: 'clear', domains: [] } } }]
   idle.app.quit()
   assert(idle.app.exiting && !idle.cleanup.length && !idle.backups.length && !idle.timers.size)
+  // Passwords, cards and alerts are encrypted before they are written. A quit in between must not lose them.
+  const saving = launch()
+  await saving.start()
+  const write = Promise.withResolvers()
+  void saving.secrets.finishBeforeQuit(write.promise).catch(() => undefined)
+  saving.app.quit()
+  await tick()
+  assert(!saving.app.exiting && saving.store.retriedSaves === 1)
+  write.reject(Error('Synthetic full disk'))
+  await tick()
+  assert(saving.app.exiting && !saving.timers.size && saving.store.retriedSaves === 1)
   const windowless = launch()
   await windowless.start()
   windowless.app.closed = true

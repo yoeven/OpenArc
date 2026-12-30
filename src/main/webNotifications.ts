@@ -1,9 +1,10 @@
-import { app, ipcMain, Notification, safeStorage, type ServiceWorkerMain, type Session, type WebContents, type WebFrameMain } from 'electron'
+import { app, ipcMain, Notification, type ServiceWorkerMain, type Session, type WebContents, type WebFrameMain } from 'electron'
 import { createHash, randomUUID } from 'node:crypto'
 import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { deserialize, serialize } from 'node:v8'
 import type { NotificationFields, NotificationReply, PostedNotification, WorkerDelivery, WorkerRequest } from '@shared/webPush'
+import { decrypt, encrypt, finishBeforeQuit, oneAtATime } from './secrets'
 import { isolatedTestVault } from './vaultIsolation'
 import { PushSubscriptions } from './webPushSubscriptions'
 
@@ -75,27 +76,31 @@ export function setupWebNotifications(session: Session, profileId: string, hooks
   sessions.set(session, profile)
   return () => {
     sessions.delete(session)
-    profile.clear()
-    profile.dispose()
+    profile.remove()
   }
 }
 
-export function refreshWebNotifications(session?: Session, mode: Refresh = 'ready', change?: NotificationChange): void {
+export async function refreshWebNotifications(session?: Session, mode: Refresh = 'ready', change?: NotificationChange): Promise<void> {
   if (session) {
     const profile = sessions.get(session)
-    if (change) profile?.applyChange(change)
-    profile?.refresh(mode)
-  } else for (const profile of sessions.values()) profile.refresh(mode)
+    if (change) void profile?.applyChange(change)
+    await profile?.refresh(mode)
+  } else await Promise.all([...sessions.values()].map(profile => profile.refresh(mode)))
+}
+
+/** Before a quit. Only saves that failed earlier are tried again. */
+export function retryNotificationSaves(): void {
+  for (const profile of sessions.values()) profile.retrySave()
 }
 
 export function retryWebNotificationHistory(): void {
   for (const profile of sessions.values()) profile.restoreHistory()
 }
 
-export function clearWebNotifications(session: Session, matches?: (origin: string) => boolean): void {
+export async function clearWebNotifications(session: Session, matches?: (origin: string) => boolean): Promise<void> {
   const profile = sessions.get(session)
   if (!profile) return
-  if (!profile.clear(matches ? scope => matches(new URL(scope).origin) : undefined, 'erase')) throw Error('Could not clear saved notifications. Check storage access and try again.')
+  if (!await profile.erase(matches ? scope => matches(new URL(scope).origin) : undefined)) throw Error('Could not clear saved notifications. Check storage access and try again.')
   profile.restoreHistory()
 }
 
@@ -112,6 +117,12 @@ class WebNotifications {
   private stopped = false
   private systemReady = false
   private loaded = false
+  private loading?: Promise<void>
+  private saving?: Promise<boolean>
+  /** Only the newest save writes the file. It holds everything the ones before it did. */
+  private turn = 0
+  // Permission changes, resets and erasures keep their order. A worker's request waits for them.
+  private readonly inTurn = oneAtATime()
   private unreadable = false
   private needsSave = false
   private restoring?: Promise<void>
@@ -135,7 +146,7 @@ class WebNotifications {
         this.stopped = true
         return
       }
-      if (this.resets.size) this.clear(() => false, 'erase')
+      if (this.resets.size) void this.erase(() => false)
     }
     session.serviceWorkers.on('running-status-changed', this.running)
     for (const id of Object.keys(session.serviceWorkers.getAllRunning())) this.attach(Number(id))
@@ -149,14 +160,22 @@ class WebNotifications {
     return this.resets.size > 0 && (this.resets.has('notification-reset-all') || this.resets.has(this.resetKey(origin)))
   }
 
-  applyChange(change: NotificationChange): void {
+  erase(matches?: (scope: string) => boolean): Promise<boolean> {
+    return this.inTurn(() => this.clear(matches, 'erase'))
+  }
+
+  applyChange(change: NotificationChange): Promise<void> {
+    return this.inTurn(() => this.change(change))
+  }
+
+  private async change(change: NotificationChange): Promise<void> {
     if (change === 'grant') {
       // A profile may have started locked even when nothing was revoked.
-      if (this.resets.size || this.unreadable || this.needsSave || this.subscriptions.needsRetry) this.clear(() => false, 'erase')
+      if (this.resets.size || this.unreadable || this.needsSave || this.subscriptions.needsRetry) await this.clear(() => false, 'erase')
       return
     }
     const sites = change === 'all' ? undefined : new Set(change)
-    if (this.clear(sites ? scope => sites.has(new URL(scope).origin) : undefined, 'erase')) return
+    if (await this.clear(sites ? scope => sites.has(new URL(scope).origin) : undefined, 'erase')) return
     // When the Keychain is locked we cannot rewrite a sibling's encrypted records.
     // Store empty markers only, without site names, notification text or endpoints.
     for (const key of sites ? [...sites].map(origin => this.resetKey(origin)) : ['notification-reset-all']) {
@@ -207,7 +226,7 @@ class WebNotifications {
           const current = (await this.startWorker(pending.scope))?.claim()
           if (!this.unregistering.has(token)) return
           pending.finish()
-          if (!current && !this.stopped) this.clear(scope => scope === pending.scope)
+          if (!current && !this.stopped) await this.inTurn(() => this.clear(scope => scope === pending.scope))
         })
       }
       ipc.off('openarc-worker-permission', permission)
@@ -250,16 +269,20 @@ class WebNotifications {
     })
   }
 
-  refresh(mode: Refresh): void {
-    if (this.stopped) return
+  refresh(mode: Refresh): Promise<void> {
+    if (this.stopped) return Promise.resolve()
     this.systemReady = mode === 'ready'
-    if (this.systemReady) this.subscriptions.start()
-    // macOS access suspends delivery. Only a site revocation retires its subscription,
-    // and its alerts, including those waiting for Notification Center.
-    if (mode !== 'pending') this.clear(scope => this.hooks.permission(new URL(scope).origin, true) !== 'granted', 'refresh')
-    // Alerts shown before macOS access was turned off can't be reconciled if it returns.
-    if (mode === 'system-off' && this.release()) this.save()
-    this.restoreHistory()
+    const settled = this.inTurn(async () => {
+      if (this.stopped) return
+      const started = mode === 'ready' && this.subscriptions.start()
+      // macOS access suspends delivery. Only a site revocation retires its subscription,
+      // and its alerts, including those waiting for Notification Center.
+      if (mode !== 'pending') await this.clear(scope => this.hooks.permission(new URL(scope).origin, true) !== 'granted', 'refresh')
+      // Alerts shown before macOS access was turned off can't be reconciled if it returns.
+      if (mode === 'system-off' && this.release()) await this.save()
+      await started
+      this.restoreHistory()
+    })
     for (const id of Object.keys(this.session.serviceWorkers.getAllRunning())) {
       const worker = this.session.serviceWorkers.getWorkerFromVersionID(Number(id))
       if (!worker || worker.isDestroyed()) continue
@@ -271,6 +294,7 @@ class WebNotifications {
         // Idle workers can stop between the state change and this update.
       }
     }
+    return settled
   }
 
   // Only the WindowClient receiving the worker's single-use click token can
@@ -316,6 +340,10 @@ class WebNotifications {
     const { op, scope } = request
     const origin = originOf(scope)
     if (this.stopped || !origin) return unavailable
+    // A reset under way decides first. Without one there must be no gap, or a new reset could miss this request.
+    const busy = this.inTurn.busy()
+    if (busy) await busy
+    if (this.stopped) return unavailable
     if (this.resetting(origin)) return op === 'list' || op === 'get' ? {} : { error: 'AbortError' }
     if (op === 'canSubscribe') {
       if (this.hooks.permission(origin) === 'denied') return { error: 'NotAllowedError' }
@@ -344,7 +372,7 @@ class WebNotifications {
         if (!pending || pending.worker !== worker) return unavailable
         pending.finish()
       }
-      if (request.success === true) this.clear(target => target === scope)
+      if (request.success === true) await this.inTurn(() => this.clear(target => target === scope))
       return {}
     }
     if (this.hooks.permission(origin) !== 'granted') {
@@ -366,7 +394,7 @@ class WebNotifications {
         const display = this.displayed.get(request.id)
         if (display?.scope === scope && !display.browserGenerated) {
           this.retire(request.id)
-          this.save()
+          await this.save()
         }
         return {}
       }
@@ -388,15 +416,15 @@ class WebNotifications {
     }
   }
 
-  private post(scope: string, fields: NotificationFields, browserGenerated = false): NotificationReply {
+  private async post(scope: string, fields: NotificationFields, browserGenerated = false): Promise<NotificationReply> {
     // Apply the site quota once. The saved notification also has an ID, and V8
     // may encode arrays differently after deserialization.
     if (!validNotice(fields) || serialize(fields).length > 256 * 1024) return { error: 'TypeError' }
     if ((isolatedTestVault && app.isPackaged) || !Notification.isSupported()) return { error: 'NotSupportedError' }
-    this.load()
+    await this.load()
     // Posting while history is unreadable could duplicate a saved tag or exceed the profile quota.
-    if (this.unreadable || this.resetting(new URL(scope).origin)) return { error: 'AbortError' }
     const origin = new URL(scope).origin
+    if (this.stopped || this.unreadable || this.resetting(origin) || this.hooks.permission(origin) !== 'granted') return { error: 'AbortError' }
     const matching = [...this.displayed.values(), ...this.recovering.values()].filter(item => new URL(item.scope).origin === origin)
     // A browser fallback belongs to the registration, outside the site's tag namespace.
     const fallback = matching.find(d => d.browserGenerated && d.scope === scope)
@@ -416,7 +444,7 @@ class WebNotifications {
       native.show()
       if (old) this.retire(old.notification.id)
       if (fallback) this.retire(fallback.notification.id)
-      this.save()
+      await this.save()
       return {}
     } catch {
       this.retire(id)
@@ -430,7 +458,7 @@ class WebNotifications {
     const interact = (type: 'notificationclick' | 'notificationclose', action = '', reply?: string) => {
       if (this.displayed.get(notification.id) !== display) return
       this.retire(notification.id, false)
-      this.save()
+      void this.save()
       if (display.browserGenerated) {
         const url = new URL('/', scope)
         if (type === 'notificationclick' && this.hooks.permission(url.origin) === 'granted') this.hooks.open(url.href)
@@ -444,7 +472,7 @@ class WebNotifications {
     native.once('close', () => interact('notificationclose'))
     native.once('failed', () => {
       this.retire(notification.id, false)
-      this.save()
+      void this.save()
     })
   }
 
@@ -477,7 +505,7 @@ class WebNotifications {
           // A dispatched push that times out still needs the visibility check.
           // Explicit cancellation and losing the worker remain delivery failures.
           const timer = setTimeout(() => finish(delivery.type === 'push'), 30000)
-          const finish = (success: boolean) => {
+          const finish = async (success: boolean) => {
             clearTimeout(timer)
             signal?.removeEventListener('abort', cancel)
             const active = this.deliveries.get(token)
@@ -486,7 +514,7 @@ class WebNotifications {
             // Foreground handlers can update an open page instead of showing a banner.
             if (success && delivery.type === 'push' && this.hooks.permission(origin) === 'granted' &&
                 !this.hooks.hasVisibleTab(origin) && ![...this.displayed.values()].some(d => d.scope === scope)) {
-              const result = this.post(scope, {
+              const result = await this.post(scope, {
                 title: new URL(scope).host, body: 'This site has been updated in the background.', tag: 'openarc-web-push', dir: 'auto',
                 lang: '', icon: '', badge: '', image: '', timestamp: Date.now(), silent: true, renotify: false, requireInteraction: false,
                 actions: [], vibrate: [], data: null
@@ -509,19 +537,26 @@ class WebNotifications {
 
   // Only identifiers created by this profile are candidates for re-attachment
   // to macOS Notification Center. Never search by a site-controlled title or tag.
-  private load(retry = false): void {
+  private async load(retry = false): Promise<void> {
+    if (this.loading) await this.loading
     if (this.stopped || (this.loaded && !(retry && this.unreadable))) return
     this.loaded = true
     this.unreadable = false
     if (isolatedTestVault || process.platform !== 'darwin' || !app.isPackaged) return
+    this.loading = this.read()
+    await this.loading
+    this.loading = undefined
+  }
+
+  private async read(): Promise<void> {
     try {
       const folder = lstatSync(dirname(this.path), { throwIfNoEntry: false })
       if (!folder) return
       if (!folder.isDirectory()) throw Error()
       const file = lstatSync(this.path, { throwIfNoEntry: false })
       if (!file) return
-      if (!file.isFile() || file.size > 48 * 1024 * 1024 || !safeStorage.isEncryptionAvailable()) throw Error()
-      const data = deserialize(Buffer.from(safeStorage.decryptString(readFileSync(this.path)), 'base64'))
+      if (!file.isFile() || file.size > 48 * 1024 * 1024) throw Error()
+      const data = deserialize(Buffer.from(await decrypt(readFileSync(this.path)), 'base64'))
       if (data.profile !== this.profileId || !Array.isArray(data.items) || data.items.length > 128) throw Error()
       for (const { scope, notification, browserGenerated } of data.items) {
         const { id } = notification
@@ -564,7 +599,7 @@ class WebNotifications {
           if (native) Notification.remove(id)
         }
       }
-      if (this.needsSave) this.save()
+      if (this.needsSave) await this.save()
     } catch {
       // Retry pending IDs on the next refresh without reopening the encrypted ledger.
     } finally {
@@ -573,31 +608,43 @@ class WebNotifications {
     }
   }
 
-  private save(): void {
-    if (isolatedTestVault || !app.isPackaged || this.unreadable) return
+  /** True once the file agrees. Removing it happens at once. */
+  private save(): Promise<boolean> {
+    // Closing emptied the lists. What was in them is saved already or on its way.
+    if (this.stopped) return Promise.resolve(false)
+    if (isolatedTestVault || !app.isPackaged || this.unreadable) return Promise.resolve(!this.needsSave)
     this.needsSave = true
+    const saving = finishBeforeQuit(this.replaceFile(++this.turn))
+    this.saving = saving
+    return saving
+  }
+
+  private async replaceFile(turn: number): Promise<boolean> {
     const folder = dirname(this.path)
     try {
-      if (lstatSync(folder, { throwIfNoEntry: false })?.isSymbolicLink()) return
       if (!this.displayed.size && !this.recovering.size) {
+        if (lstatSync(folder, { throwIfNoEntry: false })?.isSymbolicLink()) return false
         rmSync(this.path, { force: true })
         this.needsSave = false
-        return
+        return true
       }
-      if (!safeStorage.isEncryptionAvailable()) return
-      mkdirSync(folder, { recursive: true, mode: 0o700 })
       const items = [...this.displayed.values(), ...this.recovering.values()].map(({ scope, notification, browserGenerated }) => ({ scope, notification, browserGenerated }))
-      const encrypted = safeStorage.encryptString(serialize({ profile: this.profileId, items }).toString('base64'))
+      const encrypted = await encrypt(serialize({ profile: this.profileId, items }).toString('base64'))
+      if (turn !== this.turn) return this.saving!
+      if (lstatSync(folder, { throwIfNoEntry: false })?.isSymbolicLink()) return false
+      mkdirSync(folder, { recursive: true, mode: 0o700 })
       const temp = this.path + '.' + randomUUID()
       try {
         writeFileSync(temp, encrypted, { flag: 'wx', mode: 0o600 })
         renameSync(temp, this.path)
         this.needsSave = false
+        return true
       } finally {
         rmSync(temp, { force: true })
       }
     } catch {
       // Do not persist notification contents unencrypted.
+      return turn === this.turn ? false : this.saving!
     }
   }
 
@@ -612,21 +659,26 @@ class WebNotifications {
     return this.displayed.size + this.recovering.size !== previous
   }
 
-  clear(matches?: (scope: string) => boolean, reason: 'erase' | 'revoke' | 'refresh' = 'revoke'): boolean {
+  /** Within a turn, except when the profile goes. Clearing everything takes effect at once if the history was read. */
+  private async clear(matches?: (scope: string) => boolean, reason: 'erase' | 'revoke' | 'refresh' = 'revoke'): Promise<boolean> {
     if (this.stopped) return false
-    if (reason === 'erase' && matches && this.resets.size) {
+    const resets = [...this.resets]
+    if (reason === 'erase' && matches && resets.length) {
       const selected = matches
       matches = this.resets.has('notification-reset-all') ? undefined : scope => selected(scope) || this.resetting(new URL(scope).origin)
     }
-    this.load(reason === 'erase' && !!matches)
-    const cleared = this.subscriptions.clear(matches, reason)
-    if (cleared && matches && reason === 'erase' && this.systemReady) this.subscriptions.start()
+    const erased = this.subscriptions.clear(matches, reason)
+    const retry = reason === 'erase' && !!matches
+    if (!this.loaded || this.loading || (retry && this.unreadable)) await this.load(retry)
+    if (this.stopped) return false
     const released = this.release(matches)
     if (!matches) this.unreadable = false
-    if (released || !matches || (this.needsSave && reason === 'erase')) this.save()
-    if (cleared === false || this.unreadable || this.needsSave) return false
+    const saved = await (released || !matches || (this.needsSave && reason === 'erase') ? this.save() : this.saving ?? !this.needsSave)
+    const cleared = await erased
+    if (cleared && matches && reason === 'erase' && this.systemReady) await this.subscriptions.start()
+    if (cleared === false || this.unreadable || !saved) return false
     if (reason === 'erase' || !matches) {
-      for (const key of this.resets) {
+      for (const key of resets) {
         try {
           if (!isolatedTestVault && app.isPackaged) rmSync(join(dirname(this.path), key), { force: true })
           this.resets.delete(key)
@@ -638,10 +690,22 @@ class WebNotifications {
     return true
   }
 
+  /** The profile is being deleted. Alerts it has not read yet are still in Notification Center. */
+  remove(): void {
+    const reading = !this.loaded || !!this.loading
+    const cleared = this.clear()
+    if (reading) void cleared.finally(() => this.dispose())
+    else this.dispose()
+  }
+
+  retrySave(): void {
+    if (this.needsSave && !this.unreadable) void this.save()
+    this.subscriptions.retrySave()
+  }
+
   dispose(): void {
     this.stopped = true
     this.cancelRestore?.()
-    if (this.needsSave) this.save()
     this.session.serviceWorkers.off('running-status-changed', this.running)
     this.subscriptions.dispose()
     for (const detach of this.hooked.values()) detach()

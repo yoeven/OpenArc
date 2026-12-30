@@ -7,7 +7,8 @@ const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writ
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const { test } = require('node:test')
-const { setImmediate: tick } = require('node:timers/promises')
+const secretsOver = require('./secrets-fixture.cjs')
+const tick = secretsOver.settle
 const { deserialize, serialize } = require('node:v8')
 const ts = require('typescript')
 const source = ts.transpileModule(readFileSync('src/main/webNotifications.ts', 'utf8'), {
@@ -110,7 +111,7 @@ function fixture(t) {
     start() {}
     clear() {}
     dispose() {}
-    scopes() { return [] }
+    retrySave() {}
   }
   machine.foreign = () => {
     const n = new Notification({ id: 'web-' + randomUUID(), title: 'Identical' })
@@ -126,15 +127,22 @@ function fixture(t) {
       }
     })
     const ipcMain = new IPC()
+    const secrets = secretsOver(safeStorage)
     const imports = {
-      electron: { app, ipcMain, Notification, safeStorage },
+      electron: { app, ipcMain, Notification },
+      './secrets': secrets,
       './vaultIsolation': { isolatedTestVault: isolated },
       './webPushSubscriptions': { PushSubscriptions }
     }
     const api = {}
     load(api, id => imports[id] ?? (id.startsWith('node:') ? require(id) : assert.fail('Unexpected dependency ' + id)), { platform: 'darwin' })
     api.registerWebNotifications()
-    const quit = () => app.emit('will-quit')
+    // As in index.ts, a quit retries what could not be saved and waits for what is on its way.
+    const quit = async () => {
+      api.retryNotificationSaves()
+      await secrets.unfinishedSaves()
+      app.emit('will-quit')
+    }
     t.after(quit)
     const profile = (id = 'default', { persistent = true, refreshOnStart = true } = {}) => {
       const log = { begins: 0, ends: 0, messages: [], denied: new Set(), startup: null, manual: false }
@@ -215,7 +223,7 @@ function fixture(t) {
       }
       const clear = origin => api.clearWebNotifications(session, origin && (candidate => candidate === origin))
       const file = join(root, 'Profiles', id, 'notifications.bin')
-      if (refreshOnStart) refresh()
+      if (refreshOnStart) void refresh()
       return { active, clear, drop, file, list, log, post, push: session.push, refresh, request, services, session, show, titles, worker }
     }
     return { profile, quit, client: api.notificationClientForFrame }
@@ -235,7 +243,7 @@ test('only live, profile-owned IDs from the encrypted ledger survive a restart',
     assert.equal(statSync(p.file).mode & 0o777, 0o600)
     assert.equal(readFileSync(p.file).length, 32)
   }
-  app.quit()
+  await app.quit()
   assert.equal(left.listenerCount('click'), 0)
   assert.equal(a.services.listenerCount('running-status-changed'), 0)
   stale.close()
@@ -249,8 +257,8 @@ test('only live, profile-owned IDs from the encrypted ledger survive a restart',
   assert.deepEqual(await a.list(other), [])
   assert.deepEqual(foreign.eventNames(), [])
   assert(!m.observer(foreign.id))
-  a.refresh()
-  a.refresh()
+  await a.refresh()
+  await a.refresh()
   assert.equal(m.counters.history, 2)
   const restored = m.observer(left.id)
   restored.user('action')
@@ -283,7 +291,7 @@ test('a full-size site payload survives recovery with its browser-assigned ID', 
   assert.equal(serialize(notification).length, limit)
   assert.deepEqual(await p.request(scope, { op: 'show', notification }), {})
   const [saved] = await p.list()
-  app.quit()
+  await app.quit()
   const next = m.boot().profile()
   await tick()
   assert.deepEqual((await next.list()).map(n => n.id), [saved.id])
@@ -295,14 +303,14 @@ test('recovery writes only when it prunes an outdated notification', async t => 
   const p = app.profile()
   const saved = await p.post('Preserved')
   const stale = await p.post('Stale', other)
-  app.quit()
+  await app.quit()
   const writes = m.counters.writes
   const next = m.boot()
   next.profile()
   await tick()
   assert(m.observer(saved.id))
   assert.equal(m.counters.writes, writes)
-  next.quit()
+  await next.quit()
   stale.close()
   m.boot().profile()
   await tick()
@@ -315,7 +323,7 @@ test('private or isolated profiles cannot inspect or present signed application 
   const app = m.boot()
   const profile = app.profile()
   const item = await profile.post('Untouched')
-  app.quit()
+  await app.quit()
   const isolated = m.boot({ isolated: true }).profile()
   const incognito = m.boot().profile('private', { persistent: false })
   for (const p of [isolated, incognito]) {
@@ -332,25 +340,26 @@ test('explicit Allow after unlocking reloads an unavailable store without a pend
   const first = m.boot()
   const source = first.profile()
   const saved = await source.post('Original')
-  first.quit()
+  await first.quit()
 
   m.locked = true
   const next = m.boot()
   const p = next.profile()
   const second = new URL(other).origin
   p.log.denied.add(second)
+  await tick()
   m.locked = false
-  p.refresh()
+  await p.refresh()
   assert.equal(m.counters.reads, 0, 'routine refresh must not prompt for storage')
   p.log.denied.delete(second)
-  p.refresh('ready', 'grant')
+  await p.refresh('ready', 'grant')
   await tick()
   const fresh = await p.post('Just allowed', other)
   assert.deepEqual((await p.list()).map(n => n.id), [saved.id])
   assert.deepEqual((await p.list(other)).map(n => n.id), [fresh.id])
   assert.deepEqual(m.savedIds(source.file).sort(), [saved.id, fresh.id].sort())
   const reads = m.counters.reads
-  p.refresh('ready', 'grant')
+  await p.refresh('ready', 'grant')
   assert.equal(m.counters.reads, reads, 'a readable ledger does not need a second load')
 })
 
@@ -360,7 +369,7 @@ for (const record of [null, { scope: other, notification: {} }]) {
     const app = m.boot()
     const source = app.profile()
     const saved = await source.post('Private')
-    app.quit()
+    await app.quit()
     m.appendRecord(source.file, record)
     const original = readFileSync(source.file)
     const next = m.boot().profile()
@@ -378,12 +387,12 @@ test('locked and damaged stores cannot expose metadata or inspect unrelated noti
   const app = m.boot()
   const source = app.profile()
   await source.post('Stored')
-  app.quit()
+  await app.quit()
   m.locked = true
   const locked = m.boot()
   const unavailable = locked.profile()
-  unavailable.refresh()
-  unavailable.refresh()
+  await unavailable.refresh()
+  await unavailable.refresh()
   await tick()
   assert.deepEqual(await unavailable.list(), [])
   assert.deepEqual(await unavailable.show('Untracked'), { error: 'AbortError' })
@@ -391,7 +400,7 @@ test('locked and damaged stores cannot expose metadata or inspect unrelated noti
   assert.equal(m.counters.history, 0)
   await unavailable.clear()
   assert(!existsSync(source.file))
-  locked.quit()
+  await locked.quit()
   m.locked = false
   writeFileSync(source.file, 'unrecognized')
   const bad = m.boot().profile()
@@ -407,7 +416,7 @@ for (const when of ['before restore', 'after restore']) {
     const source = first.profile()
     const remove = await source.post('Target alert')
     const keep = await source.post('Sibling alert', other)
-    first.quit()
+    await first.quit()
 
     m.locked = when === 'before restore'
     const p = m.boot().profile()
@@ -415,8 +424,8 @@ for (const when of ['before restore', 'after restore']) {
     if (!m.locked) assert(m.observer(keep.id))
     m.locked = true
     const saved = readFileSync(p.file)
-    p.refresh('site-change')
-    p.refresh()
+    await p.refresh('site-change')
+    await p.refresh()
     await tick()
     assert.deepEqual(readFileSync(p.file), saved)
     assert(m.delivered.has(remove.id) && m.delivered.has(keep.id))
@@ -443,7 +452,7 @@ test('copying a valid ledger to another profile cannot reattach it', async t => 
   const app = m.boot()
   const p = app.profile()
   const native = await p.post('Original')
-  app.quit()
+  await app.quit()
   const copy = join(p.file, '..', '..', 'duplicate')
   mkdirSync(copy)
   writeFileSync(join(copy, 'notifications.bin'), readFileSync(p.file))
@@ -479,19 +488,19 @@ test('explicit revocation after unlock retires only matching alerts even before 
   const p = app.profile()
   const revoked = await p.post('Retire')
   const keep = await p.post('Keep', other)
-  app.quit()
+  await app.quit()
   m.locked = true
   const next = m.boot().profile()
   assert.equal(m.counters.reads, 0)
   m.locked = false
-  next.refresh('ready', [site])
+  await next.refresh('ready', [site])
   assert(!m.delivered.has(revoked.id))
   assert(m.delivered.has(keep.id))
   assert.deepEqual(await next.titles(), [])
   assert.deepEqual(await next.titles(other), ['Keep'])
   assert.deepEqual(m.savedIds(p.file), [keep.id])
   m.locked = true
-  next.refresh('site-change', 'all')
+  await next.refresh('site-change', 'all')
   assert(!existsSync(p.file))
   assert(!m.delivered.has(keep.id))
 })
@@ -502,21 +511,21 @@ test('regranting while the vault is locked cannot restore an alert revoked after
   const source = first.profile()
   const revoked = await source.post('Revoked while locked')
   const keep = await source.post('Still allowed', other)
-  first.quit()
+  await first.quit()
 
   m.locked = true
   const locked = m.boot()
   const p = locked.profile()
   p.log.denied.add(site)
-  p.refresh('ready', [site])
+  await p.refresh('ready', [site])
   assert.equal(p.active.permission, 'denied')
   p.log.denied.delete(site)
-  p.refresh('ready')
+  await p.refresh('ready')
   assert.equal(p.active.permission, 'granted')
   assert.equal(m.counters.reads, 0)
   assert(m.delivered.has(keep.id))
 
-  locked.quit()
+  await locked.quit()
   m.locked = false
   const restored = m.boot().profile()
   await tick()
@@ -538,28 +547,28 @@ for (const startsLocked of [false, true]) {
     const kept = await peer.post('Other profile')
     m.locked = true
     if (startsLocked) {
-      app.quit()
+      await app.quit()
       app = m.boot()
       p = app.profile()
     }
     p.log.denied.add(site)
-    p.refresh('ready', [site])
+    await p.refresh('ready', [site])
     p.log.denied.delete(site)
-    p.refresh('ready', 'grant')
+    await p.refresh('ready', 'grant')
     assert.deepEqual(await p.show('Too soon'), { error: 'AbortError' })
     m.locked = false
     const reads = m.counters.reads
-    p.refresh('pending')
-    p.refresh('ready')
+    await p.refresh('pending')
+    await p.refresh('ready')
     assert.equal(m.counters.reads, reads, 'background refresh cannot retry the vault')
-    p.refresh('ready', 'grant')
+    await p.refresh('ready', 'grant')
     await tick()
     assert.deepEqual(await p.titles(), [])
     assert.deepEqual(await p.titles(other), ['Other site'])
     assert(!m.delivered.has(old.id))
     assert(m.delivered.has(kept.id))
     await p.post('New permission')
-    app.quit()
+    await app.quit()
     const next = m.boot()
     const fresh = next.profile()
     const sibling = next.profile('peer')
@@ -576,23 +585,23 @@ test('OS uncertainty updates workers without discarding history or delaying expl
   const p = app.profile()
   const revoked = await p.post('Removed by user')
   const keep = await p.post('Still allowed', other)
-  app.quit()
+  await app.quit()
   m.hold = Promise.withResolvers()
   const next = m.boot().profile()
   assert.equal(next.active.permission, 'granted')
   m.os = 'denied'
-  next.refresh('pending')
+  await next.refresh('pending')
   assert.equal(next.active.permission, 'denied')
   assert(m.delivered.has(revoked.id) && m.delivered.has(keep.id))
   next.log.denied.add(site)
-  next.refresh('site-change')
+  await next.refresh('site-change')
   assert(!m.delivered.has(revoked.id))
   m.hold.resolve()
   await tick()
   assert(m.delivered.has(keep.id))
   m.os = 'granted'
   next.log.denied.clear()
-  next.refresh()
+  await next.refresh()
   assert.equal(next.active.permission, 'granted')
   assert.deepEqual(await next.titles(), [])
   assert.deepEqual(await next.titles(other), ['Still allowed'])
@@ -604,23 +613,23 @@ test('denied OS or site access retires only matching native alerts without a web
   let p = app.profile()
   const first = await p.post('Still allowed')
   const second = await p.post('Revoked', other)
-  app.quit()
+  await app.quit()
   app = m.boot()
   m.hold = Promise.withResolvers()
   p = app.profile()
   p.log.denied.add(new URL(other).origin)
-  p.refresh()
+  await p.refresh()
   m.hold.resolve()
   await tick()
   assert.deepEqual(await p.titles(), ['Still allowed'])
   assert(!m.delivered.has(second.id))
   assert(m.delivered.has(first.id))
   m.os = 'denied'
-  p.refresh()
+  await p.refresh()
   assert.deepEqual(await p.list(), [])
   assert.equal(m.delivered.size, 0)
   m.os = 'granted'
-  p.refresh()
+  await p.refresh()
   first.emit('click', {})
   assert(!m.observer(first.id))
   assert.deepEqual(await p.list(), [])
@@ -636,14 +645,14 @@ test('closing, replacing or revoking a restored notification removes its macOS b
   const closed = await original.post('Close', scope, 'close')
   const replaced = await original.post('Replace', scope, 'replace')
   const revoked = await original.post('Revoke', other)
-  previous.quit()
+  await previous.quit()
   const p = m.boot().profile()
   assert.deepEqual(await p.titles(), ['Close', 'Replace'])
   const observers = [closed, replaced, revoked].map(n => m.observer(n.id))
   await p.request(scope, { op: 'close', id: closed.id })
   const keep = await p.post('Replacement', scope, 'replace')
   p.log.denied.add(new URL(other).origin)
-  p.refresh()
+  await p.refresh()
   assert.deepEqual([...m.delivered.keys()], [keep.id])
   for (const observer of observers) {
     assert.deepEqual(observer.eventNames(), [])
@@ -669,7 +678,7 @@ test('a transient history error recovers without replaying notifications or read
   const m = fixture(t)
   const app = m.boot()
   const original = await app.profile().post('Original')
-  app.quit()
+  await app.quit()
   m.error = true
   const p = m.boot().profile()
   await tick()
@@ -677,7 +686,7 @@ test('a transient history error recovers without replaying notifications or read
   assert.equal(original.listenerCount('click'), 0)
   assert.equal(m.counters.shows, 1)
   m.error = false
-  p.refresh()
+  await p.refresh()
   await tick()
   assert.deepEqual(await p.titles(), ['Original'])
   assert.equal(m.observer(original.id).listenerCount('click'), 1)
@@ -691,10 +700,10 @@ test('targeted deletion before macOS returns its permission decision preserves o
   const original = previous.profile()
   const old = await original.post('Deleted early')
   await original.post('Kept', other)
-  previous.quit()
+  await previous.quit()
   const p = m.boot().profile('default', { refreshOnStart: false })
   p.clear(site)
-  p.refresh()
+  await p.refresh()
   await tick()
   assert.deepEqual(await p.titles(), [])
   assert.deepEqual(await p.titles(other), ['Kept'])
@@ -707,7 +716,7 @@ async function pendingRecovery(t) {
   const p = app.profile()
   const old = await p.post('Pending')
   const keep = await p.post('Unaffected', other)
-  app.quit()
+  await app.quit()
   m.hold = Promise.withResolvers()
   const next = m.boot()
   const profile = next.profile()
@@ -741,7 +750,7 @@ test('targeted site data deletion wins over a delayed history read', async t => 
 test('a targeted clear persists if the browser quits before history responds', async t => {
   const { m, profile, next } = await pendingRecovery(t)
   profile.clear(site)
-  next.quit()
+  await next.quit()
   m.hold.resolve()
   await tick()
   const restarted = m.boot().profile()
@@ -784,7 +793,7 @@ test('show during restore replaces its older tag and preserves unrelated records
   assert.deepEqual(await profile.titles(other), ['Unaffected'])
   assert(!m.delivered.has(old.id))
   assert(m.delivered.has(keep.id))
-  next.quit()
+  await next.quit()
   const restarted = m.boot().profile()
   await tick()
   assert.deepEqual(await restarted.titles(), ['Newer'])
@@ -793,7 +802,7 @@ test('show during restore replaces its older tag and preserves unrelated records
 
 test('quit while awaiting history keeps opaque records available on next launch', async t => {
   const { m, profile, old, next } = await pendingRecovery(t)
-  next.quit()
+  await next.quit()
   m.hold.resolve()
   await tick()
   assert.equal(old.listenerCount('click'), 0)
@@ -866,7 +875,7 @@ test('cross-origin redirects, ended clicks and cancelled navigations cannot iden
     if (reason === 'cross-origin') target.mainFrame.origin = new URL(other).origin
     else if (reason === 'revocation') {
       p.log.denied.add(site)
-      p.refresh()
+      await p.refresh()
     } else if (reason === 'worker stop') p.active.stop()
     else target.emit(reason)
     assert.equal(app.client(target, target.mainFrame), undefined, reason)
@@ -890,7 +899,7 @@ test('after delivery, revocation, worker stop, teardown and duplicate ACK releas
     const token = p.log.messages[0].token
     if (reason === 'revoked') {
       m.os = 'denied'
-      p.refresh()
+      await p.refresh()
     } else if (reason === 'stopped') p.active.stop()
     else if (reason === 'deleted') p.drop()
     else p.active.ack(token)
@@ -917,7 +926,7 @@ test('worker, profile and app disposal release the worker bridge without removin
     assert(ipc.handlers.has(channel))
     if (reason === 'stopped') p.active.stop()
     else if (reason === 'deleted') p.drop()
-    else app.quit()
+    else await app.quit()
     await tick()
     assert.equal(ipc.listenerCount('openarc-worker-permission'), 0, reason)
     assert.equal(ipc.listenerCount('openarc-notification-ack'), 0, reason)
@@ -994,6 +1003,7 @@ test('a worker can finish unregistering after its registration disappears from s
   assert.equal(p.log.begins, 1)
   p.services.startWorkerForScope = async () => { throw Error('Registration is gone') }
   assert(p.active.unregistered(token, true))
+  await tick()
   assert.equal(p.log.ends, 1)
   assert(!m.delivered.has(current.id))
   assert.deepEqual(await p.titles(), [])
@@ -1011,7 +1021,7 @@ test('clearing data or losing a worker invalidates pending unregister confirmati
       p.active.stop()
       p.active.start()
     }
-    if (reason === 'quit') app.quit()
+    if (reason === 'quit') await app.quit()
     assert.equal(p.log.ends, reason === 'stop' ? 0 : 1)
     if (reason === 'quit') continue
     await p.post('New')
@@ -1101,7 +1111,7 @@ test('browser fallback stays private after restart and cannot be replaced or clo
   const id = [...m.delivered.keys()].find(key => key !== own.id)
   assert.deepEqual(await p.titles(), [])
   assert.deepEqual(await p.titles(sibling), ['Site alert'])
-  first.quit()
+  await first.quit()
   const q = m.boot().profile()
   assert.deepEqual(await q.titles(), [])
   await q.request(scope, { op: 'close', id })

@@ -194,7 +194,7 @@ const privateShortcuts = [
   { title: 'Third-party cookies', path: 'browser-settings/privacy/cookies', icon: Cookie }
 ]
 
-// Supported actions observed in ArcMod's blank Incognito window, in display order.
+// Supported actions observed in Arc's blank Incognito window, in display order.
 const privateActions = ['New Google Doc', 'Open Task Manager', 'Restore Data', 'New Notion Page', 'Open Profile Preferences']
 
 // The overlay renderer belongs to one window. Dismissing the tip never writes a preference to disk.

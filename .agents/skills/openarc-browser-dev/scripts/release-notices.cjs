@@ -71,6 +71,8 @@ async function main() {
   }
   assert.match(text, /GNU GENERAL PUBLIC LICENSE/)
   assert.doesNotMatch(text, /LICENSE-PATRON/)
+  assert.match(readFileSync(join(resources, 'licenses/LICENSE'), 'utf8'), /^MIT License\n/)
+  assert.match(readFileSync(join(resources, 'licenses/LICENSE.GPL-3.0.txt'), 'utf8'), /^\s+GNU GENERAL PUBLIC LICENSE\n/)
   assert.ok(!text.includes(root) && !text.includes(scratch))
   file(path, 'missing')
   assert.throws(verify, /Unexpected packaged notice/)

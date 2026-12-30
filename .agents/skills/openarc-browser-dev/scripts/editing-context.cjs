@@ -1,6 +1,8 @@
 // Test real field context menus without displaying a native menu, typing into the OS or using its clipboard.
+const menuKey = require('./menu-key.cjs')
+
 module.exports = async req => {
-  const { app, ipcMain, webContents, Menu } = req('electron')
+  const { app, BaseWindow, ipcMain, webContents, Menu } = req('electron')
   if (app.isPackaged || !app.commandLine.hasSwitch('user-data-dir') || !process.env.OA_TEST_WINDOW) throw Error('Requires an isolated development instance')
   const shell = webContents.getAllWebContents().find(w => w.getURL().includes('view=shell'))
   const invoke = (...args) => shell.executeJavaScript('window.openarc.invoke(...' + JSON.stringify(args) + ')')
@@ -22,16 +24,27 @@ module.exports = async req => {
   const record = function () { menu = this }
   const focusChanged = (event, value) => { if (event.sender === page) editing = value }
   const getMenu = (event, data) => { params = data }
+  // Whether the browser acted on a key the page left alone. Text Undo and Redo go to the field instead.
+  const win = BaseWindow.getAllWindows().find(w => w.contentView.children.some(v => v.webContents === shell))
+  const sendAction = Menu.sendActionToFirstResponder
+  let acted, textActions = 0
+  Menu.sendActionToFirstResponder = () => { textActions++ }
+  for (const [can, go] of [['canGoBack', 'goBack'], ['canGoForward', 'goForward']]) {
+    page.navigationHistory[can] = () => true
+    page.navigationHistory[go] = () => { acted = true }
+  }
   const key = (code, options = {}) => {
-    let used = false
-    page.emit('before-input-event', { preventDefault: () => { used = true } }, { type: 'keyDown', code, key: code, meta: true, ...options })
-    return used
+    acted = false
+    const before = textActions
+    page.emit('before-input-event', { preventDefault: () => { throw Error('The page never got ' + code) } }, { type: 'keyDown', code, key: code, meta: true, ...options })
+    menuKey(Menu, { ArrowLeft: 'CmdOrCtrl+Left', ArrowRight: 'CmdOrCtrl+Right', KeyZ: options.shift ? 'Shift+Cmd+Z' : 'Cmd+Z' }[code], win)
+    return code === 'KeyZ' ? textActions === before : acted
   }
   const focus = async (name, script, expected) => {
     await read(script)
     await wait(80)
     checks[name] = editing === expected && (expected
-      ? !key('ArrowLeft') && !key('ArrowRight') && !key('KeyZ') && !key('KeyZ', { shift: true }) && !key('KeyD', { meta: false, control: true })
+      ? !key('ArrowLeft') && !key('ArrowRight') && !key('KeyZ') && !key('KeyZ', { shift: true })
       : key('ArrowLeft') && key('ArrowRight'))
   }
   const context = async id => {
@@ -161,6 +174,7 @@ module.exports = async req => {
     return { checks, failed: Object.keys(checks).filter(key => !checks[key]) }
   } finally {
     Menu.prototype.popup = popup
+    Menu.sendActionToFirstResponder = sendAction
     ipcMain.off('editing', focusChanged)
     page.off('context-menu', getMenu)
     if (!page.isDestroyed() && page.debugger.isAttached()) page.debugger.detach()

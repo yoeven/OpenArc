@@ -35,7 +35,7 @@ To package a local app, `pnpm dist:dir` builds into `release/mac-arm64/OpenArc.a
 | `pnpm release:candidate` | Build and verify signed, notarized packages for both Mac architectures without publishing. |
 | `pnpm check:release` | Run the offline candidate checks and require a GitHub token. |
 | `pnpm release` | Build a fresh release and publish it to GitHub Releases for automatic updates. |
-| `pnpm icon` | Regenerates both app icons and `build/icon.icns` from `scripts/make-icon.swift` |
+| `pnpm icon` | Regenerates `build/icon.png` and `build/icon.icns` from `scripts/make-icon.swift` |
 | `pnpm reference:frames` | Extracts keyframes from `video_samples/` into `reference/frames/` |
 
 ## Architecture
@@ -126,4 +126,4 @@ For a trusted local MCP client, use Node as the executable with the absolute pat
 
 Start with the [project rules](../AGENTS.md) and the [architecture map](../.agents/skills/openarc-browser-dev/architecture.md). The [browser development guide](../.agents/skills/openarc-browser-dev/SKILL.md) maps common regressions to fixtures. The [verification log](../BROWSER_JOURNEYS.md#verification-log) records what was tested and what still needs a live device or account.
 
-Use [ArcMod](../.agents/skills/openarc-browser-dev/testing.md#measuring-arcmod) for new comparisons. Keep personal profiles and credentials out of tests. Follow the [maintenance checklist](../.agents/skills/maintain-openarc-skills/SKILL.md) when updating shared guidance.
+Follow [the measuring guide](../.agents/skills/openarc-browser-dev/testing.md#measuring-arcmod) for new comparisons with Arc. Keep personal profiles and credentials out of tests. Follow the [maintenance checklist](../.agents/skills/maintain-openarc-skills/SKILL.md) when updating shared guidance.

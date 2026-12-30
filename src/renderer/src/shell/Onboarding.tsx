@@ -8,7 +8,8 @@ import { acceleratorFor, formatAccelerator } from '@shared/commands'
 import { invoke } from '../lib/api'
 import { useReducedMotion } from '../lib/reducedMotion'
 import { activeTabIdOf, useActiveSpace, useStore } from '../lib/store'
-import { IMPORT_NAMES, IMPORT_SOURCES, SPACE_MERGE, ImportConfirmPanel, StorageFailures, ImportPrivateData, ImportProfileField, isArcSource, supportsPrivateImport, useImportProfiles, type ImportKind, type ImportRunResponse } from '../components/ImportProfiles'
+import { AppIcon } from '../components/AppIcon'
+import { IMPORT_NAMES, IMPORT_SOURCES, defaultKinds, importPlaces, SPACE_MERGE, ImportConfirmPanel, StorageFailures, ImportPrivateData, ImportProfileField, isArcSource, useImportProfiles, type ImportRunResponse } from '../components/ImportProfiles'
 
 type Step = NonNullable<Settings['onboarding']>['step']
 const STEPS: Step[] = ['welcome', 'theme', 'import', 'default', 'tips']
@@ -21,7 +22,8 @@ function progressOf(settings: Settings | undefined): NonNullable<Settings['onboa
   }
 }
 
-const WELCOME_BG = 'radial-gradient(120% 120% at 50% 0%, #2a2150 0%, #0b0915 70%)'
+const WELCOME_BG = '#f3f5f4'
+const INK = '#101214'
 const EASE = [0.2, 0.8, 0.2, 1] as const
 const STEP_TRANSITION = { duration: 0.2, ease: EASE }
 const BG_TRANSITION = { duration: 0.22, ease: 'easeOut' } as const
@@ -36,31 +38,30 @@ function matchPreset(theme: SpaceTheme | undefined): number {
   return THEME_PRESETS.findIndex((p) => p.mode === theme.mode && p.grain === theme.grain && p.intensity === theme.intensity && p.colors.length === theme.colors.length && p.colors.every((c, i) => c.toLowerCase() === theme.colors[i]?.toLowerCase()))
 }
 
-const ORB_BLOBS = [
-  { color: '123,108,255', x: [0, 16, -10, 0], y: [0, -10, 12, 0], scale: [1, 1.1, 0.95, 1], duration: 6 },
-  { color: '255,122,162', x: [0, -14, 12, 0], y: [0, 12, -8, 0], scale: [1, 0.94, 1.08, 1], duration: 7.5 },
-  { color: '91,192,235', x: [0, 10, -16, 0], y: [0, 14, -12, 0], scale: [1, 1.06, 0.92, 1], duration: 9 }
+// The icon's foil, spread across the window in soft washes like Arc's welcome page.
+const FOIL = [
+  { color: '255,185,198', left: '48%', top: '-38%', size: '86vmax', x: [0, -40, 24, 0], y: [0, 26, -18, 0], duration: 26 },
+  { color: '159,230,210', left: '-26%', top: '-30%', size: '78vmax', x: [0, 34, -20, 0], y: [0, 20, 36, 0], duration: 31 },
+  { color: '142,172,246', left: '-22%', top: '42%', size: '74vmax', x: [0, 30, 48, 0], y: [0, -30, 10, 0], duration: 29 },
+  { color: '134,223,180', left: '52%', top: '38%', size: '76vmax', x: [0, -36, 18, 0], y: [0, -22, 16, 0], duration: 34 }
 ]
+const GRAIN = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.5 0"/></filter><rect width="180" height="180" filter="url(#n)"/></svg>')}")`
 
-function Orb(): React.JSX.Element {
+function Foil(): React.JSX.Element {
   const reduced = useReducedMotion()
   return (
-    <div aria-hidden="true" className="relative h-40 w-40">
-      {ORB_BLOBS.map((b, i) => (
+    <div aria-hidden="true" data-foil className="pointer-events-none absolute inset-0 overflow-hidden">
+      {FOIL.map(b => (
         <motion.div
-          key={i}
-          className="absolute -inset-6 rounded-full"
-          style={{ background: `radial-gradient(circle at 50% 50%, rgba(${b.color},0.85) 0%, rgba(${b.color},0.35) 38%, rgba(${b.color},0) 68%)`, willChange: 'transform' }}
-          animate={reduced ? { x: 0, y: 0, scale: 1 } : { x: b.x, y: b.y, scale: b.scale }}
+          key={b.color}
+          className="absolute rounded-full"
+          style={{ left: b.left, top: b.top, width: b.size, height: b.size, background: `radial-gradient(circle, rgba(${b.color},0.95) 0%, rgba(${b.color},0.5) 38%, rgba(${b.color},0) 70%)`, willChange: 'transform' }}
+          animate={reduced ? { x: 0, y: 0 } : { x: b.x, y: b.y }}
           transition={reduced ? { duration: 0 } : { duration: b.duration, repeat: Infinity, ease: 'easeInOut' }}
         />
       ))}
-      <motion.div
-        className="absolute inset-[30%] rounded-full"
-        style={{ border: '3px solid rgba(255,255,255,0.9)', borderRightColor: 'transparent', willChange: 'transform' }}
-        animate={{ rotate: reduced ? 0 : 360 }}
-        transition={reduced ? { duration: 0 } : { duration: 5, repeat: Infinity, ease: 'linear' }}
-      />
+      <div className="absolute inset-0" style={{ background: 'radial-gradient(58% 52% at 50% 48%, rgba(255,255,255,0.82) 0%, rgba(255,255,255,0.45) 55%, rgba(255,255,255,0) 100%)' }} />
+      <div className="absolute inset-0 opacity-[0.16] mix-blend-soft-light" style={{ backgroundImage: GRAIN }} />
     </div>
   )
 }
@@ -163,6 +164,7 @@ export function Onboarding(): React.JSX.Element {
   const space = useActiveSpace()
   const profile = useStore(s => s.app?.profiles.find(p => p.id === space?.profileId))
   const systemDark = useStore((s) => s.systemDark)
+  const reduced = useReducedMotion()
   const shortcuts = useStore((s) => s.app?.settings.shortcuts) ?? {}
   const isDefault = useStore((s) => s.app?.isDefaultBrowser)
   useLayoutEffect(() => {
@@ -187,9 +189,9 @@ export function Onboarding(): React.JSX.Element {
   const preview = useMemo(() => (spaceTheme ? resolveTheme(spaceTheme, systemDark) : null), [spaceTheme, systemDark])
 
   const themed = step !== 'welcome' && preview ? preview : null
-  const light = !!themed && !themed.dark
-  const text = themed ? themed.text : '#ffffff'
-  const textDim = themed ? themed.textDim : 'rgba(255,255,255,0.6)'
+  const light = !themed?.dark
+  const text = themed ? themed.text : INK
+  const textDim = themed ? themed.textDim : 'rgba(16,18,20,0.66)'
   const background = themed ? themed.background : WELCOME_BG
 
   const pick = useCallback(
@@ -271,10 +273,7 @@ export function Onboarding(): React.JSX.Element {
     setError('')
     setImported(null)
     try {
-      const what: ImportKind[] = supportsPrivateImport(source)
-        ? ['bookmarks', 'history', ...(isArcSource(source) ? (['settings'] as const) : []), 'cookies', 'siteData', 'passwords']
-        : ['bookmarks', 'history']
-      await recordImport(await picker.run(source, IMPORT_NAMES[source], what))
+      await recordImport(await picker.run(source, IMPORT_NAMES[source], defaultKinds(source)))
     } catch {
       setImported('Import failed. You can try again or import later from Settings.')
     } finally {
@@ -318,7 +317,9 @@ export function Onboarding(): React.JSX.Element {
       }}
     >
       <AnimatePresence initial={false}>
-        <motion.div key={background} className="absolute inset-0" style={{ background }} initial={FADE_IN} animate={FADE_SHOWN} exit={FADE_IN} transition={BG_TRANSITION} />
+        <motion.div key={background} className="absolute inset-0" style={{ background }} initial={FADE_IN} animate={FADE_SHOWN} exit={FADE_IN} transition={BG_TRANSITION}>
+          {background === WELCOME_BG && <Foil />}
+        </motion.div>
       </AnimatePresence>
       <div className="drag absolute inset-x-0 top-0 z-10 h-10" />
       <AnimatePresence initial={false}>
@@ -326,12 +327,20 @@ export function Onboarding(): React.JSX.Element {
           <div className="my-auto flex max-h-full w-full max-w-[560px] flex-col items-center gap-6 px-8 py-2 text-center [overflow-wrap:anywhere]" style={textStyle}>
             {step === 'welcome' && (
               <>
-                <Orb />
-                <div>
-                  <h1 className="text-[34px] font-bold tracking-tight">Welcome to OpenArc</h1>
-                  <p className="mt-2 text-[15px] text-white/60">A calmer browser built around a sidebar, Spaces for every part of your life, and tabs that tidy themselves.</p>
+                <motion.div
+                  className="rounded-[27px] [@media(max-height:480px)]:hidden"
+                  style={{ boxShadow: '0 22px 48px rgba(38,58,82,0.24), 0 3px 10px rgba(38,58,82,0.14)' }}
+                  initial={reduced ? false : { scale: 0.86, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ type: 'spring', stiffness: 220, damping: 20 }}
+                >
+                  <AppIcon size={120} />
+                </motion.div>
+                <div className="mt-3">
+                  <h1 className="text-[46px] font-extrabold leading-[1.05] tracking-[-0.035em]">Welcome to OpenArc</h1>
+                  <p className="mx-auto mt-3.5 max-w-[400px] text-[16px] leading-[23px]" style={dimStyle}>A calmer way to use the internet. Your tabs, Spaces and favorite sites live together in one sidebar.</p>
                 </div>
-                <button className={primary} onClick={next}>
+                <button className={`${primary} mt-2 px-6 py-3 text-[15px]`} onClick={next}>
                   Get started <ArrowRight size={16} />
                 </button>
               </>
@@ -363,7 +372,7 @@ export function Onboarding(): React.JSX.Element {
                     <h1 className="text-[28px] font-bold tracking-tight">Bring your stuff with you</h1>
                     <p className="mt-2 text-[14px] [@media(max-height:480px)]:text-[13px] [@media(max-height:480px)]:leading-[17px]" style={dimStyle}>
                       {picker.choice
-                        ? 'Bookmarks go into your current Space. History, logins and website data go into the OpenArc profile for this Space.'
+                        ? importPlaces(picker.choice.source) + ' History, logins and website data go into the OpenArc profile for this Space.'
                         : `Bring Spaces, tabs, logins, website data, history and settings from Arc, ArcMod or another browser. ${SPACE_MERGE}`}
                     </p>
                   </div>

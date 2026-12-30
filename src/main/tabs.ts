@@ -32,6 +32,7 @@ import { pip } from './pip'
 import { windows, type BrowserWindowController } from './windows'
 import { cancelDeviceChoosers, setupBluetoothChooser } from './devices'
 import { cancelPasskeyRequests } from './passkeys'
+import { setViewBackground } from './viewLayers'
 
 export interface ClosedTab {
   tab: Tab
@@ -507,9 +508,9 @@ class TabManager {
     const wc = view.webContents
     registerPageView(wc)
     const darkStart = nativeTheme.shouldUseDarkColors && /^https?:/i.test(tab.url)
-    view.setBackgroundColor(darkStart ? '#000000' : '#ffffff')
+    setViewBackground(view, darkStart ? '#000000' : '#ffffff')
     // The initial surface is dark in dark mode, but unstyled HTML needs its normal white canvas.
-    if (darkStart) wc.once('did-navigate', () => view.setBackgroundColor('#ffffff'))
+    if (darkStart) wc.once('did-navigate', () => setViewBackground(view, '#ffffff'))
     this.views.set(tabId, view)
     this.byWebContents.set(wc.id, tabId)
     if (child) {
@@ -881,7 +882,7 @@ class TabManager {
       const overrides = tab.windowScope !== null ? store.state.windows[tab.windowScope]?.privateDevMode : undefined
       if (isDevModeSite(wc.getURL(), store.state.settings, overrides)) this.patch(tabId, { devErrors: (tab.devErrors ?? 0) + 1 })
     })
-    watchShortcuts(wc)
+    watchShortcuts(wc, true)
     onCurrent('before-input-event', (event, input) => {
       if (input.type !== 'keyDown' || input.key !== 'Escape' || input.isComposing) return
       if (windows.forTab(tabId)?.handlePageEscape(tabId, input.isAutoRepeat)) event.preventDefault()

@@ -390,7 +390,7 @@ export function setupRecords(api: ExtApi, tabsApi: TabsApi): void {
     }
     if (!since) {
       if (dataTypes.length) await ses.clearData({ dataTypes, ...(origins ? { origins } : excludeOrigins ? { excludeOrigins } : {}) })
-      if (dataTypes.includes('serviceWorkers')) clearWebNotifications(ses, origins || excludeOrigins ? allowed : undefined)
+      if (dataTypes.includes('serviceWorkers')) await clearWebNotifications(ses, origins || excludeOrigins ? allowed : undefined)
       if (dataTypes.includes('localStorage')) forgetLocalStorage(ses, allowed)
       if (legacy.length) {
         if (origins) for (const origin of origins) await ses.clearStorageData({ origin, storages: legacy })
@@ -407,7 +407,7 @@ export function setupRecords(api: ExtApi, tabsApi: TabsApi): void {
     if (dataTypes.includes('cache')) await ses.clearData({ dataTypes: ['cache'], ...(origins ? { origins } : excludeOrigins ? { excludeOrigins } : {}) })
     if (visited.size && stored.length) {
       await ses.clearData({ dataTypes: stored, origins: [...visited] })
-      if (stored.includes('serviceWorkers')) clearWebNotifications(ses, origin => visited.has(origin))
+      if (stored.includes('serviceWorkers')) await clearWebNotifications(ses, origin => visited.has(origin))
       if (stored.includes('localStorage')) forgetLocalStorage(ses, origin => visited.has(origin))
     }
     if (legacy.length) for (const origin of visited) await ses.clearStorageData({ origin, storages: legacy })

@@ -65,7 +65,18 @@ function withoutTarget(text) {
   return target ? text.replaceAll('https://github.com/' + target.owner + '/' + target.repo, '') : text
 }
 
+// The install command has to name the repository that hosts the releases. Allow that one address in the two files that need it.
+const installer = join(source, 'scripts/install.sh')
+const download = existsSync(installer) && readFileSync(installer, 'utf8').match(/^project=https:\/\/github\.com\/([\w-]+\/[\w.-]+)$/m)?.[1]
+
+function withoutInstaller(text, name) {
+  if (!download || !['README.md', 'scripts/install.sh'].includes(name)) return text
+  return text.replaceAll('project=https://github.com/' + download + '\n', '')
+    .replaceAll('https://raw.githubusercontent.com/' + download + '/main/scripts/install.sh', '')
+}
+
 function checkText(text, name) {
+  text = withoutInstaller(text, name)
   // A signed bundle names its signer, licenses name their authors and compiled links name the release repository.
   if (personal && !/^(?:Contents|build\/licenses)\//.test(name) && personal.test(compiled(name) ? withoutTarget(text) : text)) {
     throw new Error('Remove a name from this Mac or its Git identity from ' + JSON.stringify(name) + '. For an ordinary word, set OPENARC_PRIVACY_TERMS to the names to check instead')

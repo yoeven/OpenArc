@@ -1,53 +1,224 @@
-# OpenArc
+<h1 align="center"><img src="docs/banner.png" alt="OpenArc. The Open Arc browser." width="1024"></h1>
 
-OpenArc is a macOS browser with a sidebar for your tabs, Spaces for different projects, and separate profiles for work and personal browsing. It runs on Chromium through castLabs Electron. You can use it without an account or an existing Arc installation.
+OpenArc is a browser for macOS that works the way [Arc](https://arc.net) did: tabs in a sidebar, a Space for each part
+of your life, and a Command Bar for everything else. It's written from scratch on Chromium with Electron, so it doesn't contain or need
+Arc's app. All of the source is here.
 
-> **Public beta** · macOS 13 or later, tested on macOS 15, 26 and 27 · Apple Silicon and Intel
+- **Bring your browser with you.** Import Spaces, tabs, themes, logins and saved passwords from Arc or ArcMod, or your
+  bookmarks, open tabs, history and logins from Chrome, Brave and Edge.
+- **The latest Chromium from castLabs.** OpenArc follows the newest stable
+  [castLabs Electron](https://github.com/castlabs/electron-releases), the build of Electron that supports protected video
+  such as Netflix. Arc shut down in December 2026, so its own engine no longer gets fixes.
+- **No account.** Nothing asks you to sign in. Your tabs, history and settings stay on your Mac.
+- **Apple Silicon and Intel.** It needs macOS 13 or later and has been tested on macOS 15, 26 and 27.
+- **Open source.** Read it, change it and [build it yourself](#build-from-source).
 
-## Install on a Mac
+OpenArc installs *next to* your other browsers and never changes their data. It's an independent project, not affiliated
+with The Browser Company.
 
-Get the DMG for your Mac’s chip from the newest entry on the [releases page](../../releases). Verify its checksum, then drag OpenArc into Applications. To update, quit OpenArc and replace the app. Your profiles stay in `~/Library/Application Support/OpenArc`.
+## Install
 
-Apple has not notarized these downloads, so macOS blocks the first open. The [installation guide](BETA.md) explains what to do. OpenArc can’t update itself. Choose **OpenArc → Check for Updates…** to look for a new version. Its Chromium version can trail Chrome’s security updates by several weeks.
+Paste this in Terminal:
 
-After each update, macOS asks for “OpenArc Safe Storage” in Keychain. Choose **Always Allow** to keep your sign-ins.
+```sh
+curl -fsSL https://raw.githubusercontent.com/yoeven/OpenArc/main/scripts/install.sh | bash
+```
 
-## Get started
+It downloads the newest release for your Mac, checks its SHA-256, puts OpenArc in **Applications** and opens it. Apple
+hasn't notarized OpenArc, but files that Terminal downloads don't get the macOS warnings. You can
+[read the script](scripts/install.sh) first.
 
-- Press **⌘T** to search tabs, history and commands. Press **⌘S** to hide or show the sidebar.
-- Pin tabs you want to keep. Organize them in folders and switch Spaces with **Control + 1–9**.
-- Drag a tab to the edge of a page to open Split View. Use Peek to preview a link or Little OpenArc for links from other apps.
-- Use **Settings → Links → Air Traffic Control** to route links to a Space and profile.
-- Install extensions from the Chrome Web Store and choose which sites each extension can access.
+When macOS asks to let OpenArc use **"OpenArc Safe Storage"**, choose **Always Allow**. That's the Keychain item that
+encrypts your cookies and passwords.
 
-## Import from another browser
+<details>
+<summary>Prefer to download the DMG?</summary>
 
-Open **Settings → General → Import from another browser**. Choose Arc or ArcMod to bring over Spaces, folders and tabs. You can also bring in bookmarks and history from Chrome, Brave, Edge and Safari. Firefox is not supported.
+1. Get the DMG for your Mac from the newest entry on the [releases page](../../releases): **Apple-Silicon** for an M-series
+   chip, **Intel** for an Intel processor. [Check its SHA-256](BETA.md#choose-and-check-your-download), then open it.
+   If macOS blocks it, dismiss the warning with **Done**, go to **System Settings → Privacy & Security**,
+   scroll to **Security** and choose **Open Anyway**. Confirm, and enter your Mac password.
+2. Drag **OpenArc** into **Applications** and open it. If macOS blocks the app too, repeat the same steps for it.
 
-You can also select logins, saved HTTPS passwords and website data from Arc, ArcMod, Chrome, Brave and Edge. Arc and ArcMod imports also offer archived tabs and Chrome Web Store extensions. Review the profile matches, close the source browser and approve Keychain access if prompted. Retry skipped sites before restarting OpenArc. [Import guide](docs/guide.md#import-from-another-browser) · [Manage passwords](docs/guide.md#manage-passwords)
+The [installation guide](BETA.md) has more detail.
+
+</details>
+
+## Move over from another browser
+
+Choose a browser during setup, or later in **Settings → General → Import from another browser**. OpenArc shows what it
+found and lets you pick before it copies logins, website data or passwords.
+
+| From | Comes over |
+| --- | --- |
+| Arc, ArcMod | Spaces with their themes, favorites, folders, pinned and Today tabs, archived tabs, history, settings, changed shortcuts, logins, website data, saved passwords, and extensions from the Chrome Web Store |
+| Chrome, Brave, Edge | Bookmarks as pinned tabs, open tabs, history, logins, website data and saved passwords |
+| Safari | Bookmarks as pinned tabs, and history |
+
+A few things to know:
+
+- **Some things stay behind:** passkeys, payment cards, extension settings and anything in a private window. Firefox isn't
+  supported.
+- **The other browser isn't changed.** Its files are only copied. Close it first if you're bringing logins or website data.
+- **macOS asks for permission.** You approve access to the other browser's Keychain item once. On macOS 27, Chrome, Brave
+  and Edge also need you to click **Allow Access** on their data folder.
+- **You can import again.** Spaces and tabs only gain what's missing. Logins and website data are off by default the second
+  time, because they would replace newer ones.
+
+The [import guide](docs/guide.md#import-from-another-browser) has the details, including how to retry a site that was skipped.
+
+## Find your way around
+
+| To do this | Use |
+| --- | --- |
+| Search tabs, history and the web | **⌘T** |
+| Run a command | **⌘T**, then **Tab** |
+| Edit the current address | **⌘L** |
+| Hide or show the sidebar | **⌘S**. Point at the window's edge to peek at it. |
+| Switch Spaces | **Control + 1–9**, or swipe with two fingers on the sidebar |
+| See pages side by side | Drag a tab to the edge of a page. Split View holds up to four. |
+| Look at a link without leaving | **Shift-click** it to open Peek |
+
+- **Spaces and profiles.** Each Space has its own theme and tabs. Give it a profile to keep its logins, history and
+  extensions separate, for example for work.
+- **Little OpenArc.** Links from other apps can open in a small window of their own.
+- **Air Traffic Control.** Send links to the right Space by address, or by the app they came from.
+- **Extensions.** Install them from the Chrome Web Store and choose which sites each one can use. Every profile starts with
+  uBlock Origin Lite.
+- **The rest.** Passwords and passkeys behind Touch ID, Picture in Picture, a PDF editor, and automatic archiving of
+  tabs you've stopped using.
+
+The [user guide](docs/guide.md) covers all of it.
+
+## Stay up to date
+
+OpenArc doesn't update itself. Choose **OpenArc → Check for Updates…** now and then, or look at the
+[releases page](../../releases).
+
+To update, quit OpenArc, run the Terminal command from [Install](#install) again. Choose
+**Always Allow** when macOS asks about "OpenArc Safe Storage", or you'll be signed out of your sites. Your data stays in
+`~/Library/Application Support/OpenArc`.
+
+> **Why updates matter.** Every Chromium release fixes security problems. You only get those fixes when you install a new
+> version of OpenArc.
+
+What changed in each version is in the [release notes](CHANGELOG.md).
+
+## What's different from Arc
+
+- **Its own app.** OpenArc isn't a modified copy of Arc. It's a new app that aims to look and behave the same, built with
+  [Electron](https://www.electronjs.org).
+- **It runs on Intel Macs too.**
+- **Separate data.** Everything is in `~/Library/Application Support/OpenArc`.
+
+### What you give up
+
+- **Arc features that aren't here:** sync, Arc Max and other AI features, Boosts, Easels, Notes, Capture and Live Folders.
+- **Passkeys in iCloud Keychain or on your phone.** OpenArc has its own Touch ID passkeys, so register a new one with the
+  site.
+- **Some protected video.** Netflix and Prime Video have been tested and work. This beta isn't signed for Widevine in
+  production, so other streaming services may not play.
+- **A few extension features** that only Chrome has.
+
+See the [known limitations](docs/guide.md#known-limitations) for the full list.
+
+## Settings
+
+| Pane | What's in it |
+| --- | --- |
+| **General** | The default browser, tab previews, the quit warning, and importing |
+| **Profiles** | Each profile's search engine, passwords, notifications, downloads and how soon its tabs are archived |
+| **Links** | Peek, Little OpenArc and Air Traffic Control |
+| **Shortcuts** | Keyboard shortcuts, and changing them |
+| **Advanced** | Restoring windows, Picture in Picture, the full address in the toolbar, and other finer controls |
+
+Privacy, site permissions, languages and the rest are in **Browser Settings**.
+
+## Privacy
+
+OpenArc has no analytics, crash reporting or sync. It does contact a few services, such as your search engine for
+suggestions, GitHub for its list of dangerous sites, and Google for extensions and web push. [PRIVACY.md](PRIVACY.md) lists
+each one, what it receives and how to stop it.
+
+## Automation
+
+OpenArc works with AppleScript: it can open, move and arrange tabs, windows and Split Views. This prints the page you're on:
+
+```sh
+osascript -e 'tell application id "com.openarc.browser" to get URL of active tab of window 1'
+```
+
+The source also has a command line tool, which doubles as an MCP server for coding agents. It isn't in the download, and
+it needs [Node.js](https://nodejs.org).
+
+```sh
+node scripts/openarc.mjs list                       # windows, Spaces and tabs, with their IDs
+node scripts/openarc.mjs open https://example.com
+node scripts/openarc.mjs mcp                        # for a coding agent
+```
+
+> [!WARNING]
+> Whatever you allow to control OpenArc can see the titles and addresses of your tabs, and open pages with your logins. It
+> can't read passwords, cookies or Incognito windows.
+
+[More about automation](docs/development.md#applescript-and-browser-automation)
 
 ## Build from source
 
-Use Node.js 22.21 or later in the 22.x series and pnpm 12.15.0. Run these commands in the project directory.
+You need a Mac, Node.js 22.21 or later in the 22.x series, and pnpm 12.15.0. In the project folder:
 
 ```sh
 pnpm install --frozen-lockfile
-node build/check-engine.cjs
+node build/check-engine.cjs   # expect 45.5.0+wvcus
 pnpm typecheck
-pnpm build
-pnpm test
+pnpm dist:dir
 ```
 
-Use `pnpm dev` for interactive development. It can open your normal profile. The [development guide](docs/development.md) covers isolated testing and packaging.
+The app is in `release/mac-arm64/OpenArc.app`, or `release/mac/OpenArc.app` on an Intel Mac. It uses the same data folder
+as an installed OpenArc, so quit that one first. To make DMGs, see the [distribution guide](docs/distribution.md).
 
-## What to know
+## How it works
 
-- Profiles keep history, cookies and extensions separate. There’s no cloud sync.
-- [Web Push](docs/web-push.md) uses Google FCM by default. Keep OpenArc running to receive notifications.
-- Some extensions and protected video services may behave differently from Chrome. [Phishing and malware warnings](docs/safe-browsing.md) come from a list on your Mac that updates automatically.
+OpenArc runs on [castLabs' build of Electron](https://github.com/castlabs/electron-releases), which adds Widevine for
+protected video. Each window stacks a few layers:
 
-[Report a problem](../../issues) · [Security](SECURITY.md) · [Privacy](PRIVACY.md)
+1. **The shell** draws the sidebar and the frame around the page, on macOS's own window glass.
+2. **Your pages** sit on top, one Chromium view for each open tab.
+3. **An overlay** appears only for the Command Bar, Peek, menus and the hidden sidebar.
 
-[User guide](docs/guide.md) · [Known limitations](docs/guide.md#known-limitations) · [Release notes](CHANGELOG.md) · [Distribution guide](docs/distribution.md)
+Electron doesn't include Chrome's settings, password manager, permission prompts or extension store, so OpenArc has its
+own. The [development guide](docs/development.md#architecture) goes further.
 
-OpenArc is an independent project unaffiliated with The Browser Company. Arc is a trademark of its owner. OpenArc is licensed under [GPL-3.0-only](LICENSE).
+## Development
+
+```sh
+pnpm dev         # reloads the interface as you edit
+pnpm typecheck
+pnpm build
+pnpm test        # quick checks. Add fixture names to run more.
+```
+
+`pnpm dev` can open your normal profile. The tests use temporary ones. The [development guide](docs/development.md) explains
+how to work without touching your own data.
+
+| Folder | What's in it |
+| --- | --- |
+| `src/main/` | Windows, tabs, profiles, extensions, imports and everything else outside the page |
+| `src/renderer/` | The sidebar, Command Bar, Settings and other interface |
+| `src/preload/`, `src/shared/` | The bridge between the two, and the types they share |
+| `native/` | A small helper for macOS window behavior |
+| `patches/` | Changes to the libraries OpenArc uses |
+| `build/`, `scripts/` | Packaging, signing, icons and the command line tool |
+| `docs/` | Guides |
+
+Coding agents working on this repo should read [AGENTS.md](AGENTS.md) first.
+
+Found a problem? [Open an issue](../../issues). For a security problem, read [SECURITY.md](SECURITY.md) first.
+
+## License
+
+OpenArc is open source under the [MIT License](LICENSE).
+
+One bundled library, [electron-chrome-extensions](https://github.com/samuelmaddock/electron-browser-shell), and our patch to it are [GPL-3.0](build/licenses/GPL-3.0.txt). If you share a built app that includes it, follow the GPL for that app and offer its source.
+
+Arc is a trademark of its owner.

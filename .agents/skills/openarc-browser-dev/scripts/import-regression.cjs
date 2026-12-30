@@ -22,13 +22,24 @@ let senderTab
 let defaultsReads = 0
 let sidebarReads = 0
 let safariDenied
-const dialog = { showSaveDialog: async () => {
+let chromeDenied
+const panels = []
+const warnings = []
+let openPanel
+const opened = []
+const dialog = { showOpenDialog: async (_parent, options) => {
+  panels.push(options)
+  return openPanel(options)
+}, showMessageBox: async (_parent, options) => {
+  warnings.push(options)
+  return { response: 0 }
+}, showSaveDialog: async () => {
   saved++
   return { filePath: output, canceled: cancelled }
 } }
 const theme = { colors: ['#6E6AE8'], intensity: 0.6, grain: 0, mode: 'system' }
 const modules = {
-  electron: { app, dialog, nativeTheme: {} },
+  electron: { app, dialog, nativeTheme: {}, shell: { openExternal: async url => { opened.push(url) } } },
   '@shared/theme': { DEFAULT_THEME: theme, ARC_DEFAULT_THEME: { ...theme, arc: 'default' } },
   '@shared/commands': { COMMANDS_BY_ID: { 'tab.new': { accelerator: 'CmdOrCtrl+T' } } },
   './profiles': { profileSession: () => {} },
@@ -41,6 +52,9 @@ const modules = {
   'node:fs': { ...fs, readFileSync(file, ...args) {
     if (file === join(arc, 'StorableSidebar.json')) sidebarReads++
     return fs.readFileSync(file, ...args)
+  }, readdirSync(file, options) {
+    if (chromeDenied && file === join(root, 'home/Library/Application Support/Google/Chrome')) throw Object.assign(new Error('Denied ' + file), { code: chromeDenied })
+    return fs.readdirSync(file, options)
   }, lstatSync(file, options) {
     if (safariDenied && file === join(root, 'home/Library/Safari/History.db')) throw Object.assign(new Error('Denied ' + file), { code: safariDenied })
     return fs.lstatSync(file, options)
@@ -67,6 +81,7 @@ function load(name, extra = '', mocks = {}) {
   return (modules['./' + name] = exp)
 }
 modules['@shared/urls'] = load('../shared/urls')
+load('chromiumSession')
 
 // Run the startup path through loading the store, stopping before browser sessions are created.
 async function restart() {
@@ -113,7 +128,7 @@ async function run() {
   load('tabHistory')
   const { store, newTab } = load('store')
   const { profileHistory, dropProfileHistory } = load('history')
-  const { importFromBrowser, availableSources, previewBrowserImport } = load('importers')
+  const { importFromBrowser, availableSources, previewBrowserImport, requestImportAccess } = load('importers')
   Object.assign(modules['./tabs'].tabs, { get: id => store.state.tabs[id], documentIds: id => [id], view() {}, prepareArchive() {} })
   load('commands')
   const { handlers } = load('ipc', 'export { handlers }')
@@ -355,7 +370,8 @@ async function run() {
   assert.ok(!visits(workId).some(row => row.title === 'Profile10'))
   assert.equal(visits('default').length, 1)
   const team = tabs().find(t => t.url === 'https://team.test/')
-  assert.equal(state().folders[team.folderId].name, 'Imported from Chrome · Work (Profile 2)')
+  assert.deepEqual([team.location, team.folderId, team.spaceId], ['pinned', null, work.id], 'Bookmarks are pinned tabs, not a folder')
+  assert.ok(!folders().some(folder => folder.name.startsWith('Imported from')))
 
   // Chrome keeps bookmarks saved to a signed-in account in a second file with the same root folder IDs.
   const teamDir = join(chromeRoot, 'Profile 2')
@@ -365,7 +381,7 @@ async function run() {
   json(join(teamDir, 'AccountBookmarks'), bar([page('account')]))
   assert.equal(previewBrowserImport('chrome', 'Profile 2').bookmarks, 2)
   assert.equal((await migrate('chrome', 'Profile 2')).bookmarks, 2)
-  assert.equal(new Set(['local', 'account'].map(name => tabs().find(t => t.url === page(name).url).folderId)).size, 1)
+  assert.ok(['local', 'account'].every(name => tabs().find(t => t.url === page(name).url).folderId === null))
   // A damaged entry must not hide the rest of the file.
   json(join(teamDir, 'Bookmarks'), bar([null, page('intact'), 7, { type: 'folder', name: 'Damaged', children: [null, page('nested')] }]))
   assert.equal(previewBrowserImport('chrome', 'Profile 2').bookmarks, 3)
@@ -392,6 +408,37 @@ async function run() {
   const historyOnly = await migrate('chrome', 'Profile 2')
   assert.equal(historyOnly.history, 1, 'Damaged bookmarks must not skip history')
   assert.match(historyOnly.error, /bookmarks\. Close Chrome/)
+  // Open tabs land in Today without loading, titled from history when the session has no title yet.
+  const session = require('./session-file.cjs')
+  const known = visits(workId).find(row => row.title === 'Profile2').url
+  const openTabs = [
+    { tabs: [{ pages: [['https://pinned.test/', 'Pinned']], pinned: true }, { pages: [['https://back.test/', 'Back'], ['https://open.test/', 'Open']] }, { pages: [['https://open.test/', 'Open']] }] },
+    { tabs: [{ pages: [[known, '']] }, { pages: [['chrome://settings/', 'Settings']] }] }
+  ]
+  session.write(teamDir, session.windows(openTabs))
+  const migrateTabs = (what = ['tabs']) => handlers['app.import']({ source: 'chrome', sourceProfile: 'Profile 2', what }, ctx)
+  assert.deepEqual((({ tabs, tabsLocked }) => ({ tabs, tabsLocked }))(previewBrowserImport('chrome', 'Profile 2')), { tabs: 4, tabsLocked: false })
+  const own = newTab({ url: 'https://own.test/', profileId: workId, spaceId: work.id, order: 40 })
+  state().tabs[own.id] = own
+  assert.equal((await migrateTabs(['history'])).tabs, undefined)
+  const opened4 = await migrateTabs()
+  assert.ifError(opened4.error)
+  assert.deepEqual([opened4.tabs, opened4.bookmarks], [4, 0])
+  const today = () => tabs().filter(t => t.spaceId === work.id && t.location === 'today' && t.order >= 40).sort((a, b) => a.order - b.order)
+  assert.deepEqual(today().map(t => [t.url, t.title, t.live, t.profileId]).slice(1), [['https://open.test/', 'Open', false, workId], ['https://open.test/', 'Open', false, workId], [known, 'Profile2', false, workId]])
+  assert.equal(today()[0], own, 'Tabs already in Today stay first')
+  const pinned = tabs().find(t => t.url === 'https://pinned.test/')
+  assert.deepEqual([pinned.location, pinned.spaceId, pinned.folderId, pinned.savedUrl], ['pinned', work.id, null, pinned.url])
+  assert.equal((await migrateTabs()).tabs, 0, 'A repeat import adds only what is missing')
+  delete state().tabs[today()[1].id]
+  assert.equal((await migrateTabs()).tabs, 1)
+  store.undo()
+  assert.equal(today().length, 3, 'One Undo takes back the whole import')
+  fs.writeFileSync(join(teamDir, 'Sessions', fs.readdirSync(join(teamDir, 'Sessions'))[0]), 'not a session')
+  assert.equal((await migrateTabs(['tabs', 'history'])).error, 'Could not read Chrome open tabs. Close Chrome and try again.')
+  fs.rmSync(join(teamDir, 'Sessions'), { recursive: true })
+  assert.deepEqual([(await migrateTabs()).tabs, (await migrateTabs()).error], [0, undefined])
+
   // The preview answers for the profile this import would write to.
   const signIns = async sourceProfile => (await handlers['app.importPreview']({ source: 'chrome', sourceProfile }, ctx)).signInsImported
   state().profiles[0].importedSignIns = ['chrome:Profile 2']
@@ -412,6 +459,35 @@ async function run() {
     assert.deepEqual(await profilesFor(source), [{ id: 'Profile 1', name: 'Profile 1' }])
     assert.ok((await migrate(source)).error)
     assert.equal((await migrate(source, 'Profile 1')).history, 1)
+  }
+
+  // macOS 27 blocks the folder itself, so listing profiles fails until the user allows it.
+  const parent = { isDestroyed: () => false }
+  const protectedRoot = join(root, 'home/Library/Application Support/Google/Chrome')
+  fs.mkdirSync(protectedRoot, { recursive: true })
+  assert.deepEqual(await requestImportAccess('chrome', parent), { granted: true })
+  assert.equal(panels.length, 0, 'Readable folders need no panel')
+  for (const code of ['EPERM', 'EACCES']) {
+    chromeDenied = code
+    assert.ok(availableSources().includes('chrome'))
+    openPanel = () => ({ canceled: true, filePaths: [] })
+    assert.match((await requestImportAccess('chrome', parent)).error, /permission/)
+    openPanel = () => ({ canceled: false, filePaths: [root] })
+    assert.match((await requestImportAccess('chrome', parent)).error, /isn’t Chrome/)
+    openPanel = () => ({ canceled: false, filePaths: [protectedRoot] })
+    const before = warnings.length
+    const still = await requestImportAccess('chrome', parent)
+    assert.equal(still.granted, false)
+    assert.match(still.error, /Privacy & Security/)
+    assert.ok(!still.error.includes(root))
+    assert.equal(warnings.length, before + 1)
+    assert.match(opened.at(-1), /Privacy_FilesAndFolders$/)
+    openPanel = options => {
+      assert.equal(options.defaultPath, protectedRoot)
+      chromeDenied = undefined
+      return { canceled: false, filePaths: [protectedRoot] }
+    }
+    assert.deepEqual(await requestImportAccess('chrome', parent), { granted: true })
   }
 
   const safari = join(root, 'home/Library/Safari')

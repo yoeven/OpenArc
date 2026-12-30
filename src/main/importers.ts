@@ -1,14 +1,15 @@
-import { app, type Session } from 'electron'
+import { app, dialog, shell, type BaseWindow, type Session } from 'electron'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { profileHistory } from './history'
 import type { ActionPayload, ActionResult } from '@shared/actions'
 import { COMMANDS_BY_ID } from '@shared/commands'
 import { ARC_DEFAULT_THEME } from '@shared/theme'
-import type { Folder, Profile, Settings, Space, SpaceTheme, Tab } from '@shared/types'
+import type { AppState, Folder, Profile, Settings, Space, SpaceTheme, Tab } from '@shared/types'
 import { countChromiumCookies, countChromiumPasswords, deriveChromiumKey, readChromiumCookies, readChromiumPasswords } from './chromiumCrypto'
+import { readOpenTabs, type OpenTab } from './chromiumSession'
 import { rebuildMenu } from './menu'
 import { nativeWindows } from './nativeWindows'
 import { importPasswords } from './passwordVault'
@@ -35,6 +36,51 @@ const CHROMIUM_DIRS: Record<ChromiumSource, string> = {
   chrome: join(home, 'Library/Application Support/Google/Chrome'),
   brave: join(home, 'Library/Application Support/BraveSoftware/Brave-Browser'),
   edge: join(home, 'Library/Application Support/Microsoft Edge')
+}
+
+// macOS 27 refuses other apps the Chrome, Brave and Edge folders without showing a prompt. The folder itself still answers lstat.
+function sourceBlocked(source: ChromiumSource): boolean {
+  try {
+    readdirSync(CHROMIUM_DIRS[source])
+    return false
+  } catch (err) {
+    return accessDenied(err)
+  }
+}
+
+/** Ask for a protected browser folder. Choosing it in the system panel is the user's consent, and System Settings covers Macs where that isn't enough. */
+export async function requestImportAccess(source: ChromiumSource, parent?: BaseWindow): Promise<ActionResult<'app.importAccess'>> {
+  if (!Object.hasOwn(CHROMIUM_DIRS, source) || !sourceBlocked(source)) return { granted: true }
+  const root = CHROMIUM_DIRS[source]
+  const name = NAMES[source]
+  const folder = basename(root)
+  if (!parent || parent.isDestroyed()) return { granted: false, error: `macOS is protecting ${name}’s data. Open a regular window and try again.` }
+  const selection = await dialog.showOpenDialog(parent, {
+    defaultPath: root,
+    buttonLabel: 'Allow Access',
+    message: `macOS protects ${name}’s data. To import it, keep the “${folder}” folder open and click Allow Access.`,
+    properties: ['openDirectory']
+  })
+  if (selection.canceled || !selection.filePaths[0]) return { granted: false, error: `Nothing was imported. OpenArc needs your permission to read ${name}’s data.` }
+  const real = (path: string): string => {
+    try {
+      return realpathSync(path)
+    } catch {
+      return path
+    }
+  }
+  if (real(selection.filePaths[0]) !== real(root)) return { granted: false, error: `That isn’t ${name}’s data folder. Try again and keep the “${folder}” folder open.` }
+  if (!sourceBlocked(source)) return { granted: true }
+  if (parent.isDestroyed()) return { granted: false, error: `macOS is still protecting ${name}’s data.` }
+  const { response } = await dialog.showMessageBox(parent, {
+    message: `macOS is still protecting ${name}’s data`,
+    detail: `In Privacy & Security, open Files & Folders and allow OpenArc to use ${name}’s data. If it isn’t listed, turn on OpenArc under Full Disk Access. Then reopen OpenArc and import again.`,
+    buttons: ['Open System Settings', 'Cancel'],
+    defaultId: 0,
+    cancelId: 1
+  })
+  if (response === 0) void shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders').catch(() => {})
+  return { granted: false, error: `Allow OpenArc to use ${name}’s data in System Settings > Privacy & Security, then reopen OpenArc and import again.` }
 }
 
 /** Only enumerate on explicit user action. Never send account identifiers or full filesystem paths to the picker. */
@@ -69,6 +115,8 @@ interface BookmarkNode {
   name: string
   url?: string
   children?: BookmarkNode[]
+  /** The bookmarks bar. Its contents go straight into the pinned section. */
+  bar?: boolean
 }
 
 /** Chrome stores times as microseconds since 1601-01-01; the query divides to ms first, since µs exceed JS's safe integers. */
@@ -111,7 +159,7 @@ function chromiumBookmarks(dir: string): { nodes: BookmarkNode[]; failed: boolea
       const data = JSON.parse(readFileSync(file, 'utf8')) as { roots: Record<string, BookmarkNode> }
       for (const [key, root] of Object.entries(data.roots)) {
         if (!root || typeof root !== 'object' || !Array.isArray(root.children) || !root.children.length) continue
-        roots.set(key, { ...root, children: [...(roots.get(key)?.children ?? []), ...root.children] })
+        roots.set(key, { ...root, bar: key === 'bookmark_bar', children: [...(roots.get(key)?.children ?? []), ...root.children] })
       }
     } catch {
       failed = true
@@ -148,7 +196,7 @@ function safariBookmarks(): BookmarkNode[] {
     if (n.WebBookmarkType === 'WebBookmarkTypeList') {
       const children = (n.Children ?? []).map(convert).filter((c): c is BookmarkNode => !!c)
       if (!children.length || n.Title === 'com.apple.ReadingList') return null
-      return { type: 'folder', guid: n.WebBookmarkUUID, name: n.Title === 'BookmarksBar' ? 'Favorites Bar' : n.Title === 'BookmarksMenu' ? 'Bookmarks Menu' : n.Title ?? 'Folder', children }
+      return { type: 'folder', guid: n.WebBookmarkUUID, name: n.Title === 'BookmarksBar' ? 'Favorites Bar' : n.Title === 'BookmarksMenu' ? 'Bookmarks Menu' : n.Title ?? 'Folder', children, bar: n.Title === 'BookmarksBar' }
     }
     return null
   }
@@ -169,11 +217,43 @@ function webUrl(url: unknown): url is string {
   return typeof url === 'string' && /^https?:\/\//i.test(url) && URL.canParse(url)
 }
 
-/** Append new pins to this source profile's folder tree without changing local titles, order or navigation. */
-function addBookmarks(nodes: BookmarkNode[], spaceId: string, profileId: string, label: string, sourceKey: string): number {
+/** Earlier versions kept every bookmark in one folder. Its rows take the folder's place in the sidebar. */
+function unwrapFolder(s: AppState, folder: Folder): void {
+  const rows = (parentId: string | null): (Tab | Folder)[] => [
+    ...Object.values(s.tabs).filter(t => t.spaceId === folder.spaceId && t.location === 'pinned' && t.windowScope === null && t.folderId === parentId),
+    ...Object.values(s.folders).filter(f => f.spaceId === folder.spaceId && f.parentId === parentId)
+  ].sort((a, b) => a.order - b.order)
+  const children = rows(folder.id)
+  const next = rows(folder.parentId).find(row => row.order > folder.order)?.order ?? folder.order + children.length + 1
+  children.forEach((row, i) => {
+    row.order = folder.order + (next - folder.order) * (i + 1) / (children.length + 1)
+    if ('url' in row) row.folderId = folder.parentId
+    else row.parentId = folder.parentId
+  })
+  delete s.folders[folder.id]
+}
+
+/**
+ * Bookmarks become pinned tabs and their folders become pinned folders. The bookmarks bar opens out into the pinned section, and so
+ * does any other root when it is the only one. Repeat imports add what is new without changing local titles, order or navigation.
+ */
+function addBookmarks(nodes: BookmarkNode[], spaceId: string, profileId: string, sourceKey: string, favicon: (url: string) => string | null = () => null): number {
   let count = 0
+  const nameOf = (node: BookmarkNode): string => typeof node.name === 'string' && node.name ? node.name : 'Folder'
+  const identify = (node: BookmarkNode): string => typeof node.guid === 'string' && node.guid ? 'id:' + node.guid : 'name:' + nameOf(node)
   store.action(() => store.update((s) => {
     const roots = new Set(nodes)
+    const own = (importSource: string): Folder | undefined => Object.values(s.folders).find(f => f.spaceId === spaceId && f.parentId === null && f.importSource === importSource)
+    // A renamed folder is the user's own and keeps receiving new bookmarks.
+    let wrapper = own(sourceKey)
+    if (wrapper?.name.startsWith('Imported from ') && !wrapper.customIcon) {
+      unwrapFolder(s, wrapper)
+      wrapper = undefined
+      for (const node of nodes) {
+        const bar = node.bar && own(`${sourceKey}/0/root:${identify(node)}`)
+        if (bar && bar.name === nameOf(node) && !bar.customIcon) unwrapFolder(s, bar)
+      }
+    }
     const folders = new Map<string, Folder>()
     const pins = new Map<string, Tab>()
     const imported = new Set<string>()
@@ -184,22 +264,31 @@ function addBookmarks(nodes: BookmarkNode[], spaceId: string, profileId: string,
       remember(folder.parentId, folder.order)
       if (folder.importSource) folders.set(`${folder.parentId}:${folder.importSource}`, folder)
     }
+    const all = Object.values(s.tabs).filter(tab => tab.profileId === profileId && tab.windowScope === null)
+    const fromSource = (id?: string): boolean => !!id?.startsWith(sourceKey + '/')
     // A pin can have moved to another folder or Space since this Space last imported from the source.
-    const repeat = folders.has(`null:${sourceKey}`)
-    for (const tab of Object.values(s.tabs)) {
-      if (tab.profileId !== profileId || tab.windowScope !== null) continue
+    const repeat = !!wrapper || [...folders.values()].some(f => fromSource(f.importSource)) || all.some(t => t.spaceId === spaceId && arcItemIds(t).some(fromSource))
+    for (const tab of all) {
       if (repeat || tab.spaceId === spaceId) for (const id of arcItemIds(tab)) imported.add(id)
       if (tab.spaceId !== spaceId || tab.location !== 'pinned') continue
       remember(tab.folderId, tab.order)
       const url = tab.savedUrl ?? tab.url
-      if (tab.folderId && webUrl(url)) pins.set(`${tab.folderId}:${new URL(url).href}`, tab)
+      if (webUrl(url)) {
+        pins.set(`${tab.folderId}:${new URL(url).href}`, tab)
+        if (!tab.favicon && arcItemIds(tab).some(fromSource)) tab.favicon = favicon(url)
+      }
     }
 
-    const merge = (list: BookmarkNode[], parentId: string | null, name: string, importSource: string, depth: number): void => {
-      const existing = folders.get(`${parentId}:${importSource}`)
-      const id = existing?.id ?? uid()
-      const before = count
-      let importRoot = existing?.importRoot
+    const openedOut = (node: BookmarkNode, key: string): boolean => {
+      if (!roots.has(node)) return false
+      if (wrapper) return key === wrapper.importRoot
+      if (folders.has(`null:${key}`)) return false
+      // A lone root from an earlier import stays opened out when the browser fills another one.
+      return !!node.bar || nodes.length === 1 || node.children!.some(child => child?.type === 'folder'
+        ? folders.has(`null:${sourceKey}/0/${identify(child)}`)
+        : webUrl(child?.url) && pins.has(`null:${new URL(child.url).href}`) && arcItemIds(pins.get(`null:${new URL(child.url).href}`)!).some(fromSource))
+    }
+    const merge = (list: BookmarkNode[], parentId: string | null, depth: number): void => {
       const occurrences = new Map<string, number>()
       const pending = list.slice().reverse()
       while (pending.length) {
@@ -207,38 +296,74 @@ function addBookmarks(nodes: BookmarkNode[], spaceId: string, profileId: string,
         if (node?.type === 'url' && webUrl(node.url)) {
           const itemId = typeof node.guid === 'string' && node.guid ? `${sourceKey}/${node.guid}` : undefined
           if (itemId && imported.has(itemId)) continue
-          const key = `${id}:${new URL(node.url).href}`
+          const key = `${parentId}:${new URL(node.url).href}`
           const match = pins.get(key)
           if (match) {
             if (itemId) linkItem(match, itemId)
             continue
           }
           const title = typeof node.name === 'string' && node.name.trim() ? node.name : node.url
-          const tab = newTab({ profileId, spaceId, arcItemId: itemId, url: node.url, title, customTitle: title === node.url ? null : title, location: 'pinned', folderId: id, order: orders.get(id) ?? 0, savedUrl: node.url, savedTitle: title })
+          const tab = newTab({ profileId, spaceId, arcItemId: itemId, url: node.url, title, customTitle: title === node.url ? null : title, favicon: favicon(node.url), location: 'pinned', folderId: parentId, order: orders.get(parentId) ?? 0, savedUrl: node.url, savedTitle: title })
           s.tabs[tab.id] = tab
           pins.set(key, tab)
-          remember(id, tab.order)
+          remember(parentId, tab.order)
           count++
         } else if (node?.type === 'folder' && Array.isArray(node.children) && node.children.length) {
-          const title = typeof node.name === 'string' && node.name ? node.name : 'Folder'
-          const identifier = typeof node.guid === 'string' && node.guid ? 'id:' + node.guid : 'name:' + title
-          const source = roots.has(node) ? 'root:' + identifier : identifier
+          const source = (roots.has(node) ? 'root:' : '') + identify(node)
           const index = occurrences.get(source) ?? 0
           occurrences.set(source, index + 1)
           const key = `${sourceKey}/${index}/${source}`
-          // Remember the first import's flattened wrapper even if more bookmark bars appear later.
-          if (!existing && nodes.length === 1 && node === nodes[0]) importRoot = key
-          if (depth > 6 || key === importRoot) {
+          if (depth > 6 || openedOut(node, key)) {
             for (let i = node.children.length - 1; i >= 0; i--) pending.push(node.children[i])
-          } else merge(node.children, id, title, key, depth + 1)
+            continue
+          }
+          const existing = folders.get(`${parentId}:${key}`)
+          const id = existing?.id ?? uid()
+          const before = count
+          merge(node.children, id, depth + 1)
+          if (existing || count === before) continue
+          const order = orders.get(parentId) ?? 0
+          s.folders[id] = { id, spaceId, parentId, name: nameOf(node), open: false, order, importSource: key }
+          remember(parentId, order)
         }
       }
-      if (existing || count === before) return
-      const order = orders.get(parentId) ?? 0
-      s.folders[id] = { id, spaceId, parentId, name, open: false, order, importSource, importRoot }
-      remember(parentId, order)
     }
-    merge(nodes, null, label, sourceKey, 0)
+    merge(nodes, wrapper?.id ?? null, 0)
+  }))
+  return count
+}
+
+/** Open tabs join Today without loading, and pinned ones join the pinned section. Tabs the Space already shows are matched one for one. */
+function addOpenTabs(open: OpenTab[], spaceId: string, profileId: string, favicon: (url: string) => string | null): number {
+  let count = 0
+  store.action(() => store.update(s => {
+    const today = new Map<string, number>()
+    const pins = new Set<string>()
+    const orders = { today: 0, pinned: 0 }
+    for (const folder of Object.values(s.folders)) if (folder.spaceId === spaceId && !folder.parentId) orders.pinned = Math.max(orders.pinned, folder.order + 1)
+    for (const tab of Object.values(s.tabs)) {
+      if (tab.spaceId !== spaceId || tab.windowScope !== null || tab.location === 'favorite') continue
+      if (!tab.folderId) orders[tab.location] = Math.max(orders[tab.location], tab.order + 1)
+      const url = tab.location === 'pinned' ? tab.savedUrl ?? tab.url : tab.url
+      if (!webUrl(url)) continue
+      const { href } = new URL(url)
+      if (tab.location === 'pinned') pins.add(href)
+      else today.set(href, (today.get(href) ?? 0) + 1)
+    }
+    for (const { url, title: name, pinned } of open) {
+      const { href } = new URL(url)
+      const shown = today.get(href) ?? 0
+      if (pinned ? pins.has(href) : shown) {
+        if (!pinned) today.set(href, shown - 1)
+        continue
+      }
+      const title = name || url
+      const location = pinned ? 'pinned' : 'today'
+      const tab = newTab({ profileId, spaceId, url, title, favicon: favicon(url), location, order: orders[location]++, ...(pinned ? { savedUrl: url, savedTitle: title } : {}) })
+      s.tabs[tab.id] = tab
+      if (pinned) pins.add(href)
+      count++
+    }
   }))
   return count
 }
@@ -347,17 +472,17 @@ async function applyCookiesToSession(ses: Session | undefined, cookies: Electron
   return count
 }
 
-function countBookmarkNodes(nodes: BookmarkNode[]): number {
-  let count = 0
+function bookmarkUrls(nodes: BookmarkNode[]): string[] {
+  const urls: string[] = []
   const stack = nodes.slice()
   while (stack.length) {
     const node = stack.pop()!
-    if (node?.type === 'url' && webUrl(node.url)) count++
+    if (node?.type === 'url' && webUrl(node.url)) urls.push(node.url)
     else if (node?.type === 'folder' && Array.isArray(node.children)) {
       for (const child of node.children) stack.push(child)
     }
   }
-  return count
+  return urls
 }
 
 function isValidArcProfileDir(dir: string, names: Record<string, string>): boolean {
@@ -577,6 +702,15 @@ function previewArc(source: ArcSource): ImportPreview {
   }
 }
 
+/** The Sessions folder can be missing, unreadable or replaced while its browser runs. */
+function openTabs(dir: string, key?: Buffer): ReturnType<typeof readOpenTabs> {
+  try {
+    return readOpenTabs(dir, key)
+  } catch {
+    return { tabs: [], locked: false, failed: true }
+  }
+}
+
 // Importing the same sign-ins again would replace newer ones, so the choice starts unselected.
 const signInKey = (source: Source, sourceDir: string): string => source + ':' + basename(sourceDir)
 
@@ -604,9 +738,12 @@ export function previewBrowserImport(source: Source, sourceProfile?: string, pro
   const choice = choices.find(c => c.id === (sourceProfile ?? (onlyDefault ? 'Default' : undefined)))
   if (!choice) return { found: false, error: 'Choose an available browser profile and try again.' }
   const dir = join(CHROMIUM_DIRS[source], choice.id)
+  const open = openTabs(dir)
   return {
     found: true,
-    bookmarks: countBookmarkNodes(chromiumBookmarks(dir).nodes),
+    tabs: open.tabs.length,
+    tabsLocked: open.locked,
+    bookmarks: bookmarkUrls(chromiumBookmarks(dir).nodes).length,
     profiles: 1,
     hasHistory: importFile(join(dir, 'History')),
     hasSettings: false,
@@ -641,7 +778,8 @@ async function importChromiumPrivateData(
   source: Exclude<Source, 'safari'>,
   targets: { sourceDir: string; profileId: string }[],
   what: ImportKind[],
-  result: ImportOutcome
+  result: ImportOutcome,
+  unlock = (): Promise<KeychainLookup> => unlockSourceKey(source)
 ): Promise<void> {
   const wantCookies = what.includes('cookies')
   const wantPasswords = what.includes('passwords')
@@ -650,7 +788,7 @@ async function importChromiumPrivateData(
 
   let key: Buffer | null = null
   if (wantCookies || wantPasswords) {
-    const unlocked = await unlockSourceKey(source)
+    const unlocked = await unlock()
     if (unlocked.status === 'ok') {
       key = unlocked.key
     } else if (unlocked.status === 'denied') {
@@ -688,7 +826,7 @@ async function importChromiumPrivateData(
           if (isolatedTestVault) {
             result.passwordsSkipped = (result.passwordsSkipped ?? 0) + entries.length
           } else {
-            const saved = importPasswords(profileId, entries)
+            const saved = await importPasswords(profileId, entries, () => store.state.profiles.some(p => p.id === profileId))
             result.passwords = (result.passwords ?? 0) + saved.added
             result.passwordsSkipped = (result.passwordsSkipped ?? 0) + saved.skipped
           }
@@ -722,7 +860,7 @@ async function importChromiumPrivateData(
         result.siteDataProfiles = stagedProfiles
         result.restartRequired = true
         try {
-          savePendingSessionCookies(pendingSessionCookies)
+          await savePendingSessionCookies(pendingSessionCookies)
         } catch {
           result.error ??= 'Some sites may ask you to sign in again after restart.'
         }
@@ -745,7 +883,6 @@ export async function importFromBrowser(source: Source, what: ImportKind[], spac
   if (!target || !store.state.profiles.some(p => p.id === target.profileId)) return { ...result, error: 'Choose a Space before importing browser data.' }
   try {
     let directory: string | undefined
-    let label = NAMES[source]
     let bookmarks = what.includes('bookmarks')
     let history = what.includes('history')
     const hasPrivate = what.includes('cookies') || what.includes('siteData') || what.includes('passwords')
@@ -761,7 +898,6 @@ export async function importFromBrowser(source: Source, what: ImportKind[], spac
       const choice = choices.find(c => c.id === (sourceProfile ?? (onlyDefault ? 'Default' : undefined)))
       if (!choice) return { ...result, error: 'Choose an available browser profile and try again.' }
       directory = join(CHROMIUM_DIRS[source], choice.id)
-      if (!onlyDefault) label += ' · ' + choice.name
     }
     const unread: string[] = []
     const attempt = (kind: string, read: () => void): void => {
@@ -772,19 +908,55 @@ export async function importFromBrowser(source: Source, what: ImportKind[], spac
         unread.push(kind)
       }
     }
+    let nodes: BookmarkNode[] = []
     if (bookmarks) attempt('bookmarks', () => {
-      const { nodes, failed } = directory ? chromiumBookmarks(directory) : { nodes: safariBookmarks(), failed: false }
-      if (nodes.length) result.bookmarks = addBookmarks(nodes, spaceId, target.profileId, `Imported from ${label}`, source === 'safari' ? source : `${source}:${sourceProfile ?? 'Default'}`)
-      if (failed) unread.push('bookmarks')
+      const found = directory ? chromiumBookmarks(directory) : { nodes: safariBookmarks(), failed: false }
+      nodes = found.nodes
+      if (found.failed) unread.push('bookmarks')
     })
+    let unlocked: Promise<KeychainLookup> | undefined
+    const unlock = (): Promise<KeychainLookup> => unlocked ??= unlockSourceKey(source)
+    let open: OpenTab[] = []
+    if (directory && what.includes('tabs')) {
+      result.tabs = 0
+      let found = openTabs(directory)
+      if (found.locked) {
+        const answer = await unlock()
+        if (answer.status === 'ok') found = openTabs(directory, answer.key)
+        else if (answer.status === 'denied') result.keychainDenied = true
+      }
+      open = found.tabs
+      if (found.failed || found.locked) unread.push('open tabs')
+      // Chrome often saves a page before its title arrives.
+      if (open.some(tab => !tab.title.trim())) {
+        try {
+          const titles = new Map(chromiumHistory(directory).map(row => [row.url, row.title]))
+          open = open.map(tab => ({ ...tab, title: tab.title.trim() || titles.get(tab.url) || '' }))
+        } catch {
+          // The address stands in for a title.
+        }
+      }
+    }
+    if (nodes.length || open.length) {
+      // The Keychain question can stay open while the Space is deleted or moved to another profile.
+      if (!store.state.spaces.some(sp => sp.id === target.id && sp.profileId === target.profileId)) return { ...result, error: 'Choose a Space before importing browser data.' }
+      const urls = new Set([...bookmarkUrls(nodes), ...open.map(tab => tab.url)])
+      const favicon = directory ? chromiumFavicons(directory, urls, new Set(Array.from(urls, url => new URL(url).origin))) : undefined
+      store.action(() => {
+        result.bookmarks = addBookmarks(nodes, target.id, target.profileId, source === 'safari' ? source : `${source}:${sourceProfile ?? 'Default'}`, favicon)
+        if (favicon) result.tabs = addOpenTabs(open, target.id, target.profileId, favicon)
+      })
+    }
     if (history) attempt('history', () => {
       const rows = directory ? chromiumHistory(directory) : safariHistory()
       result.history = profileHistory(target.profileId).importVisits(rows)
     })
     if (source !== 'safari' && directory && hasPrivate) {
-      await importChromiumPrivateData(source, [{ sourceDir: directory, profileId: target.profileId }], what, result)
+      await importChromiumPrivateData(source, [{ sourceDir: directory, profileId: target.profileId }], what, result, unlock)
     }
-    if (unread.length) result.error = [`Could not read ${NAMES[source]} ${unread.join(' and ')}. Close ${NAMES[source]} and try again.`, result.error].filter(Boolean).join(' ')
+    const key = await unlocked
+    if (key?.status === 'ok') key.key.fill(0)
+    if (unread.length) result.error = [`Could not read ${NAMES[source]} ${new Intl.ListFormat('en').format(unread)}. Close ${NAMES[source]} and try again.`, result.error].filter(Boolean).join(' ')
   } catch (err) {
     result.error = source === 'safari' && accessDenied(err) ? SAFARI_ACCESS : `Could not read ${NAMES[source]} data. Close ${NAMES[source]} and try again.`
   }

@@ -2,6 +2,8 @@
 const assert = require('node:assert/strict')
 const { EventEmitter } = require('node:events')
 const ts = require('typescript')
+const secretsOver = require('./secrets-fixture.cjs')
+const { settle } = secretsOver
 
 let sequence = 0
 const next = () => String(++sequence)
@@ -38,6 +40,7 @@ const mocks = {
   './windows': { windows: { forTab: id => pages.get(id)?.win } },
   './browserSettings': { sessionOverrides: () => ({}), overrideListeners: new Set() }
 }
+mocks['./secrets'] = secretsOver(mocks.electron.safeStorage)
 function load(path, extra = '') {
   const source = require('node:fs').readFileSync('src/' + path + '.ts', 'utf8') + '\n' + extra
   const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
@@ -112,9 +115,9 @@ async function checkAutofill() {
   }
   const child = { ...frame, parent: frame, url: 'https://payments.test/', processId: 7, routingId: 3 }
   const show = (field, senderFrame = frame) => ipcMain.emit('autofill-field', { sender: wc, senderFrame }, { field, rect: { x: 40, y: 60, width: 200, height: 24 }, top: true })
-  const settle = async value => {
+  const answer = async value => {
     touch.shift()(value)
-    await new Promise(resolve => setImmediate(resolve))
+    await settle()
   }
   for (const change of ['disabled', 'deleted', 'edited', 'profile', 'window', 'space', 'detach', 'frame', 'navigation', 'sameUrl', 'childReload', 'crash', 'replacedPage', 'newField', 'overlay', 'certificate', 'denied', 'success']) {
     const card = { id: next(), profileId: 'main', name: 'Fixture', last4: '0000', expMonth: 1, expYear: 2099, nickname: '', network: 'card', number: Buffer.from('fixture').toString('base64'), encrypted: true, useCount: 0 }
@@ -124,8 +127,8 @@ async function checkAutofill() {
     assert.equal(touch.length, 1, change)
     assert.equal(decrypts, 0, change)
     if (change === 'disabled') state.settings.autofillCards = false
-    if (change === 'deleted') auto.deleteCard(card.id)
-    if (change === 'edited') auto.saveCard({ id: card.id, profileId: 'main', expMonth: 2, expYear: 2099 })
+    if (change === 'deleted') await auto.deleteCard(card.id)
+    if (change === 'edited') await auto.saveCard({ id: card.id, profileId: 'main', expMonth: 2, expYear: 2099 })
     if (change === 'profile') tab.profileId = 'other'
     if (change === 'window') pages.set(tab.id, { ...owner, win: {} })
     if (change === 'space') win.otherSpace = true
@@ -143,17 +146,17 @@ async function checkAutofill() {
       show('cc-number', child)
       auto.autofillPick(win, 0)
       assert.equal(touch.length, 2)
-      await settle()
+      await answer()
       assert.equal(decrypts, 0, 'old verification cannot fill the new form')
       wc.emit('did-frame-navigate', {}, child.url, 200, 'OK', false, child.processId, child.routingId + 1)
     }
-    await settle(change === 'denied' ? Promise.reject(Error('Cancelled')) : undefined)
+    await answer(change === 'denied' ? Promise.reject(Error('Cancelled')) : undefined)
     const expected = Number(change === 'success')
     assert.equal(decrypts, expected, change)
     assert.equal(fills.length, expected, change)
     assert.equal(focuses, expected, change)
     assert.equal(card.useCount, expected, change)
-    auto.deleteCard(card.id)
+    await auto.deleteCard(card.id)
     state.settings.autofillCards = true
     tab.profileId = 'main'
     delete tab.certError
@@ -165,7 +168,7 @@ async function checkAutofill() {
   }
   assert.equal(fills[0]['cc-number'][0], 'fixture')
   mocks.electron.safeStorage.decryptString = decrypt
-  const address = auto.saveAddress({ profileId: 'main', name: 'Fixture' })
+  const address = await auto.saveAddress({ profileId: 'main', name: 'Fixture' })
   show('name')
   show('name')
   assert.equal(owner.view.listenerCount('bounds-changed'), 1)
@@ -183,7 +186,7 @@ async function checkAutofill() {
     state.settings.autofillAddresses = true
   }
   assert(looked.length && looked.every(text => /^\{"open":(true|false),"selected":-?\d+\}$/.test(text)), 'a line that is only looked at sends no saved value')
-  auto.deleteAddress(address.id)
+  await auto.deleteAddress(address.id)
 
   // With a locked Keychain, picking or saving a card must say what to do instead of closing with no result.
   const { safeStorage } = mocks.electron
@@ -197,10 +200,13 @@ async function checkAutofill() {
   auto.vault().cards.push({ id: 'locked', profileId: 'main', name: 'Fixture', last4: '0000', expMonth: 1, expYear: 2099, nickname: '', network: 'card', number: 'AAAA', encrypted: true, useCount: 0 })
   show('cc-number')
   auto.autofillPick(win, 0)
+  await settle()
   assert.equal(fills.length, filled)
   assert.match(toasts[0], /Keychain item\. Quit and reopen OpenArc, then choose Always Allow/)
   ipcMain.emit('autofill-submit', { sender: wc, senderFrame: frame }, [{ 'cc-number': '4111111111111111', 'cc-exp': '12/2099' }])
+  await settle()
   auto.respondToAutofillSave(win, win.overlayState.autofillSave.requestId, true)
+  await settle()
   assert.deepEqual(toasts, [toasts[0], toasts[0]])
   assert.deepEqual(auto.vault().cards.map(card => card.id), ['locked'])
   Object.assign(safeStorage, { isEncryptionAvailable: available, decryptString: decrypt })
@@ -262,6 +268,7 @@ async function run() {
 
   const aGet = a.get()
   const bGet = b.get()
+  await settle()
   const requestId = b.win.overlayState.passkey.requestId
   const data = { requestId, action: 'approve', credentialId: 'beta' }
   a.send('passkey.respond', data)
@@ -271,22 +278,26 @@ async function run() {
   assert.equal((await aGet).ok, false)
   assert.equal(pass.pending.size, 1)
   // Stub only the final signing operation to observe the selected credential.
-  pass.pending.get(requestId).onApprove = id => ({ ok: true, data: { id } })
+  pass.pending.get(requestId).onApprove = (_wanted, id) => ({ ok: true, data: { id } })
   const result = b.send('passkey.respond', data)
   b.send('passkey.respond', data)
+  await settle()
   assert.equal(touch.length, 1)
   touch.shift()()
   await result
   assert.equal((await bGet).data.id, 'beta')
 
   const unknown = a.get()
+  await settle()
   await a.send('passkey.respond', { ...data, requestId: a.win.overlayState.passkey.requestId, credentialId: 'not-offered' })
   assert.equal((await unknown).ok, false)
   assert.equal(touch.length, 0)
   for (const change of ['cancel', 'space', 'origin', 'navigation', 'profile', 'move', 'setting', 'abort', 'deleted']) {
     const ask = a.get()
+    await settle()
     const requestId = a.win.overlayState.passkey.requestId
     const response = a.send('passkey.respond', { ...data, requestId })
+    await settle()
     assert.equal(touch.length, 1, change)
     if (change === 'cancel') a.win.closeOverlay()
     if (change === 'space') {
@@ -301,7 +312,7 @@ async function run() {
     if (change === 'move') pages.get(a.wc.id).win = b.win
     if (change === 'setting') state.settings.passkeysEnabled = false
     if (change === 'abort') pass.abortPasskeyRequest(a.wc)
-    if (change === 'deleted') pass.deletePasskey('beta')
+    if (change === 'deleted') await pass.deletePasskey('beta')
     touch.shift()()
     await response
     assert.equal(pass.pending.size, 0, change)
@@ -319,7 +330,9 @@ async function run() {
   safeStorage.encryptString = safeStorage.decryptString = () => { throw Error('Synthetic Keychain refusal') }
   for (const [ask, action, text] of [[a.get(), 'open', 'alpha'], [null, 'save']]) {
     const request = ask ?? a.create()
+    await settle()
     const response = a.send('passkey.respond', { requestId: a.win.overlayState.passkey.requestId, action: 'approve', credentialId: text })
+    await settle()
     touch.shift()()
     await response
     assert.equal(a.win.overlayState.passkey.error, `OpenArc couldn’t ${action} this passkey. Quit and reopen OpenArc, then choose Always Allow for “OpenArc Safe Storage”.`)
@@ -334,6 +347,7 @@ async function run() {
   const initial = written
   for (const [owner, action] of [[inc, 'approve'], [inc, undefined], [inc, 'cancel'], [a, 'saveInIncognito']]) {
     const ask = owner.create()
+    await settle()
     const { requestId, incognito } = owner.win.overlayState.passkey
     assert.equal(incognito, owner === inc)
     await owner.send('passkey.respond', { requestId, action })
@@ -342,7 +356,9 @@ async function run() {
     assert.equal(written, initial)
   }
   const creation = inc.create()
+  await settle()
   const saving = inc.send('passkey.respond', { requestId: inc.win.overlayState.passkey.requestId, action: 'saveInIncognito' })
+  await settle()
   assert.equal(written, initial)
   touch.shift()()
   await saving
@@ -351,7 +367,9 @@ async function run() {
   assert.equal(entry().signCount, 0)
   for (const owner of [inc, a]) {
     const signIn = owner.get()
+    await settle()
     const confirm = owner.send('passkey.respond', { requestId: owner.win.overlayState.passkey.requestId, action: 'approve', credentialId: id })
+    await settle()
     touch.shift()()
     await confirm
     assert.equal((await signIn).data.id, id)
@@ -387,8 +405,9 @@ async function run() {
   state.settings.autofillAddresses = true
   assert.equal(b.win.overlayState.autofillSave.requestId, sibling)
   b.send('autofill.respondSave', { ...save, requestId: sibling })
+  await settle()
   assert.equal(auto.listAddresses('main').length, 1)
-  auto.deleteAddress(auto.listAddresses('main')[0].id)
+  await auto.deleteAddress(auto.listAddresses('main')[0].id)
   a.offer()
   a.offer()
   a.win.openOverlay({ kind: 'permission', permission: { requestId: 'camera' } })

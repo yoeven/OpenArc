@@ -7,6 +7,7 @@ const os = require('node:os')
 const { dirname, join } = require('node:path')
 const { DatabaseSync } = require('node:sqlite')
 const ts = require('typescript')
+const secrets = require('./secrets-fixture.cjs')
 
 const root = fs.mkdtempSync(join(os.tmpdir(), 'oa-login-import-'))
 const userData = join(root, 'userData')
@@ -83,7 +84,8 @@ const native = {
 
 const theme = { colors: ['#6E6AE8'], intensity: 0.6, grain: 0, mode: 'system' }
 const modules = {
-  electron: { app, safeStorage, dialog: {}, nativeTheme: {} },
+  electron: { app, dialog: {}, nativeTheme: {} },
+  './secrets': secrets(safeStorage),
   '@shared/theme': { DEFAULT_THEME: theme, ARC_DEFAULT_THEME: { ...theme, arc: 'default' } },
   '@shared/commands': { COMMANDS_BY_ID: { 'tab.new': { accelerator: 'CmdOrCtrl+T' } } },
   './profiles': { profileSession: sessionFor },
@@ -214,16 +216,15 @@ async function run() {
   const storageFs = { ...fs, promises: { ...fs.promises } }
   const storageMod = load('storageImport', { 'node:fs': storageFs })
   const sealed = new Map()
-  const vault = load('passwordVault', { electron: { app, safeStorage: {
+  const vault = load('passwordVault', { './secrets': secrets({
     isEncryptionAvailable: () => safeStorageAvailable,
-    getSelectedStorageBackend: () => 'gnome_libsecret',
     encryptString(text) {
       const handle = String(sealed.size)
       sealed.set(handle, text)
       return Buffer.from(handle)
     },
     decryptString: handle => sealed.get(handle.toString())
-  } } })
+  }), electron: { app, safeStorage: { getSelectedStorageBackend: () => 'gnome_libsecret' } } })
   const manager = load('passwordManager')
   const accounts = async profileId => {
     const { items, canceled, error } = await manager.savedPasswords({ profileId, current: () => true })
@@ -403,9 +404,9 @@ async function run() {
   assert.equal(added.passwordsSkipped, 1)
   assert.deepEqual(await accounts('default'), [personal, { origin: 'https://personal.example.test', username: 'home' }])
   assert.deepEqual(await accounts(workProfile.id), [work, { origin: 'https://code.example.test', username: 'team' }])
-  const item = vault.listPasswords(workProfile.id, work.origin)[0]
+  const item = (await vault.listPasswords(workProfile.id, work.origin))[0]
   let preserved = false
-  vault.fillSelectedPassword(workProfile.id, item.id, item.origin, value => { preserved = value === 'work-test' })
+  await vault.fillSelectedPassword(workProfile.id, item.id, item.origin, value => { preserved = value === 'work-test' })
   assert.ok(preserved)
   for (const source of ['arc', 'arcmod']) {
     const repeat = await passwordsOnly(source)
@@ -564,7 +565,7 @@ async function run() {
   const oldBlob = join(defaultPart, 'IndexedDB/https_linear.test_0.indexeddb.blob/1/00/2')
   fs.writeFileSync(oldBlob, 'previous blob')
   assert.equal((await stageArc()).siteDataProfiles, 2)
-  storageMod.savePendingSessionCookies({ default: [{ name: 'temporary' }] })
+  await storageMod.savePendingSessionCookies({ default: [{ name: 'temporary' }] })
   storageFs.renameSync = (src, dest) => {
     if (dest === workLocal) throw ioError('EIO')
     fs.renameSync(src, dest)
@@ -717,7 +718,7 @@ async function run() {
   assert.equal(profiles().find(unit => unit.id === 'default').files, 1500)
 
   // Clearing a profile's site data also takes its import that waits for a restart. Another profile keeps its own.
-  storageMod.savePendingSessionCookies({ default: [{ name: 'cleared' }], 'manual-work': [{ name: 'kept' }] })
+  await storageMod.savePendingSessionCookies({ default: [{ name: 'cleared' }], 'manual-work': [{ name: 'kept' }] })
   const waitingCookies = () => JSON.parse(safeStorage.decryptString(fs.readFileSync(join(stageRoot, 'session-cookies.bin')))).byProfile
   const [discarded] = profiles().filter(unit => unit.id === 'default')
   await storageMod.dropImportedStorage('another')

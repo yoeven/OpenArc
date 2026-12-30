@@ -4,6 +4,6 @@ Report a vulnerability through [private vulnerability reporting](../../security/
 
 Only the newest beta gets fixes. OpenArc never installs an update itself, so choose **OpenArc → Check for Updates…** regularly or look at the [releases page](../../releases).
 
-OpenArc runs on castLabs Electron, which publishes its builds after the main Electron project. The bundled Chromium can be several weeks behind Chrome’s security updates. **Browser Settings → About OpenArc** shows the exact version. Use a fully patched browser for banking and other sensitive accounts.
+OpenArc runs on castLabs Electron, which publishes its builds after the main Electron project. The bundled Chromium can be several weeks behind Chrome’s security updates. **Browser Settings → About OpenArc** shows the exact version.
 
 The beta has an ad-hoc signature and no Apple notarization. Compare every download with `SHA256SUMS.txt` from the same release. A match shows that the file is the one in the release. It cannot show who published it.

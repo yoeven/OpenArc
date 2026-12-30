@@ -306,8 +306,8 @@ async function fixtureProject(root) {
     await writeFile(path, 'fixture')
   }
   await writeFile(join(root, 'pnpm-workspace.yaml'), 'patchedDependencies: {}\n')
-  for (const asset of ['build/icon.png', 'build/icon-classic.png', 'build/icon.icns']) await copyFile(asset, join(root, asset))
-  await writeFile(join(root, 'package.json'), JSON.stringify({ version, author: { name: 'OpenArc contributors' }, license: 'GPL-3.0-only' }))
+  for (const asset of ['build/icon.png', 'build/icon.icns']) await copyFile(asset, join(root, asset))
+  await writeFile(join(root, 'package.json'), JSON.stringify({ version, author: { name: 'OpenArc contributors' }, license: 'MIT' }))
   sourceArchive(root)
 }
 

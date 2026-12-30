@@ -9,7 +9,7 @@ export const springs = {
   /** Space swipe release. */
   space: { type: 'spring', stiffness: 300, damping: 32, mass: 1 } satisfies Transition,
   download: { type: 'spring', stiffness: 420, damping: 34, mass: 0.9 } satisfies Transition,
-  /** Fit to ArcMod's permission card at 80, 129, 203 and 305 ms from the site request. */
+  /** Fit to Arc's permission card at 80, 129, 203 and 305 ms from the site request. */
   permission: { type: 'spring', stiffness: 404, damping: 32, mass: 1, restDelta: 0.001, restSpeed: 0.01 } satisfies Transition,
   /** List reorder / insert. */
   list: { type: 'spring', stiffness: 600, damping: 45 } satisfies Transition

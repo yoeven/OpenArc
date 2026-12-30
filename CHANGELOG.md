@@ -1,5 +1,18 @@
 # OpenArc release notes
 
+## 0.1.10
+
+- **Importing from Chrome, Brave or Edge brings your open tabs.** They go into Today, and tabs you pinned there are pinned here.
+- **Imported bookmarks are pinned tabs.** They used to sit inside one “Imported from Chrome” folder. Import again to open out a folder from an earlier version.
+- **One Terminal command downloads, installs and opens OpenArc**, without the two macOS warnings. Run it again to update.
+- **OpenArc is now under the MIT License.** The built app also includes a GPL-3.0 library, so the GPL still applies to the app itself.
+
+## 0.1.9
+
+- **Websites get their own shortcuts first.** ⌘Z, ⌘S, ⌘D, ⌘1 and most others go to the page you’re using. OpenArc acts only if the page has no use for them. ⌘T, ⌘W, ⌘L and a few more always belong to OpenArc.
+- OpenArc uses about 30 MB less memory per window, and more in large windows.
+- The app icon has smoother corners and an even rim in the Dock on macOS 26 and later.
+
 ## 0.1.8
 
 ### New
@@ -13,7 +26,9 @@
 
 ### Changed
 
-- **Hologram** is the new default icon. The previous icon is still available as **Classic** in **Settings → Icon**.
+- OpenArc has a new icon, and it’s the only one. **Settings → Icon** is gone.
+- The first setup page and the installer window have a new look. The installer no longer scrolls.
+- **Importing from Chrome, Brave or Edge on macOS 27** now asks for access to that browser’s data. Before, macOS blocked it and the import failed.
 - **Check for Updates…** tells you when a newer version is on the releases page and links to it. OpenArc never downloads it for you.
 - New Little OpenArc windows use the last size you chose. Incognito windows and links opened in a new window match the window you came from.
 - In Manage Spaces, drag tabs onto a tab in another column to make a Split View there. Rename a Space from the Command Bar without switching to it.
@@ -146,5 +161,5 @@ OpenArc targets macOS 13 and later on Apple Silicon and Intel. This preview uses
 
 - Manual DMGs can opt into an approved operator with `OPENARC_DMG_PUSH=1`. Both Web Push addresses are required for this option. It leaves manual updates in place.
 - Added a clean macOS build workflow, version checks, pinned third-party notices and [operator templates](deploy/push/README.md) for an Autopush-compatible relay.
-- Added isolated upgrade and rollback checks, a longer stability test, local WebRTC tests and an opt-in Firebase website fixture. New Arc comparisons use ArcMod.
+- Added isolated upgrade and rollback checks, a longer stability test, local WebRTC tests and an opt-in Firebase website fixture.
 - The signing configuration narrows runtime exceptions. Public downloads still require a separately verified distribution build.

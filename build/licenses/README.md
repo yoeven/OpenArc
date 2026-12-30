@@ -1,6 +1,6 @@
 # OpenArc distribution notices
 
-[LICENSE](../../LICENSE) is the [GNU GPL version 3 text](https://www.gnu.org/licenses/gpl-3.0.txt). OpenArc uses version 3 only. Keep the corresponding source, patches and build instructions with each distributed version.
+[LICENSE](../../LICENSE) is the MIT License and covers OpenArc’s own code. [GPL-3.0.txt](GPL-3.0.txt) is the [GNU GPL version 3 text](https://www.gnu.org/licenses/gpl-3.0.txt). It covers electron-chrome-extensions, OpenArc’s patch to it and every built app that contains them. Keep the corresponding source, patches and build instructions with each distributed version.
 
 [The packaging hook](../notices.cjs) collects the packages in Vite’s output chunks, the copied extension preloads, Tailwind CSS and dependencies in the packaged app archive. It copies the Electron license and Chromium credits from the pinned runtime and includes the castLabs package license. The macOS helper is built from [project source](../../native/windows.m). The Widevine CDM is downloaded separately.
 
@@ -16,7 +16,7 @@ Some upstream data and npm archives need additional material.
 | http_ece.txt | The [upstream license](https://github.com/martinthomson/encrypted-content-encoding/blob/main/LICENSE) supplies the MIT notice missing from the 1.2.3 archive. |
 | lazy-val.txt | Version 1.0.5 publishes [an author and MIT identifier](https://github.com/develar/lazy-val/blob/master/package.json) without a license file. This notice uses the [standard MIT terms](https://opensource.org/license/mit) with that author and no inferred year. |
 
-When updating a dependency, review the new package before extending a version-specific fallback. Run `node .agents/skills/openarc-browser-dev/scripts/release-notices.cjs` for an offline check and `node build/notices.cjs path/to/OpenArc.app` for each staged app. The latter compares the four files under `Contents/Resources/licenses` with the bundled manifests, installed runtime and checked-in texts. It never modifies the signed app.
+When updating a dependency, review the new package before extending a version-specific fallback. Run `node .agents/skills/openarc-browser-dev/scripts/release-notices.cjs` for an offline check and `node build/notices.cjs path/to/OpenArc.app` for each staged app. The latter compares the five files under `Contents/Resources/licenses` with the bundled manifests, installed runtime and checked-in texts. It never modifies the signed app.
 
 ## Regenerating browser data
 

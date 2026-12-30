@@ -820,7 +820,7 @@ function vaultData(kind: 'create' | 'get', result: PasskeyIpcResult, credProps: 
 
 async function handleOp(event: Electron.IpcMainInvokeEvent, op: string, payload: Json): Promise<PageAnswer | Json> {
   const state = states.get(event.sender.session)
-  const vault = !isolatedTestVault && vaultAvailable()
+  const vault = !isolatedTestVault && await vaultAvailable()
   const attached = !!state?.attached
   if (isolatedTestVault && !attached && (op === 'state' || op === 'uvpaa')) return { unavailable: true }
   if (op === 'state') return { proxied: attached, vault }

@@ -97,11 +97,17 @@ dmg:
   format: ULFO
   title: OpenArc ${version}
   icon: build/icon.icns
+  # The window is 32 pt taller than the picture for Finder's title bar, or it scrolls. patches/dmg-builder applies this height.
+  background: build/dmg-background.tiff
+  iconSize: 96
+  window:
+    width: 540
+    height: 380
   contents:
-    - x: 150
-      y: 200
-    - x: 450
-      y: 200
+    - x: 140
+      y: 160
+    - x: 400
+      y: 160
       type: link
       path: /Applications
 # Local signing follows Builder's identity selection. Candidate and public builds

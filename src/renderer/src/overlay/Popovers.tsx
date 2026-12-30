@@ -103,7 +103,7 @@ const SITE_CARD: React.CSSProperties = {
 }
 const FILL =
   'border border-[light-dark(rgba(0,0,0,0.05),rgba(255,255,255,0.05))] bg-[light-dark(rgba(0,0,0,0.05),rgba(0,0,0,0.3))] transition-colors hover:bg-[light-dark(rgba(0,0,0,0.09),rgba(0,0,0,0.45))]'
-// Dark values were sampled from ArcMod 1.168.0 on 29 Dec 2026. Light and hover values are extrapolated.
+// Dark values were sampled from Arc 1.168.0 on 29 Dec 2026. Light and hover values are extrapolated.
 const SITE_FILL = 'bg-[light-dark(rgba(0,0,0,0.065),rgba(255,255,255,0.04))] transition-colors hover:bg-[light-dark(rgba(0,0,0,0.12),rgba(255,255,255,0.08))]'
 const ACTION_FILL = 'bg-[linear-gradient(light-dark(rgba(0,0,0,0.065),#262626),light-dark(rgba(0,0,0,0.065),#161616))] hover:bg-[linear-gradient(light-dark(rgba(0,0,0,0.12),#323232),light-dark(rgba(0,0,0,0.12),#222222))]'
 const ACTION_RIM = 'inset 0 0.5px light-dark(transparent,rgba(255,255,255,0.22)), 0 0 0 0.5px light-dark(transparent,rgba(0,0,0,0.5))'

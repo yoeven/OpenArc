@@ -11,8 +11,8 @@
 - **Extensions** support installation from the Chrome Web Store, action buttons, popups, context menus and unpacked development folders. In Details, set managed extensions to run on click, on specific sites or on all requested sites. Revoke optional approvals independently. Reload existing pages after changing access.
 - **PDFs** support page navigation, search, zoom, ink, editable text, original and edited copies, printing and [optional Drive saving](#saving-a-pdf-to-google-drive).
 - **Site controls** cover camera, microphone, location, notification, network, clipboard and device access. Manage JavaScript, images, sound, pop-ups, automatic downloads, web protocol handlers, automatic picture-in-picture and zoom exceptions. Share an eligible tab, window or display.
-- **Library**: Downloads, Media, Archived Tabs and Spaces (every Space as a column, with drag and drop between them). Also History, Settings (General, Profiles, Links, Shortcuts, Icon, Advanced) and custom keyboard shortcuts.
-- **[Import from another browser](#import-from-another-browser)** brings over Spaces, tabs, favorites, themes, settings, changed shortcuts, history, active logins and cookies, website data and saved passwords from ArcMod or Arc, and bookmarks, history, cookies, website data and saved passwords from Chrome, Brave or Edge. Safari supplies bookmarks and history (and may need Full Disk Access).
+- **Library**: Downloads, Media, Archived Tabs and Spaces (every Space as a column, with drag and drop between them). Also History, Settings (General, Profiles, Links, Shortcuts, Advanced) and custom keyboard shortcuts.
+- **[Import from another browser](#import-from-another-browser)** brings over Spaces, tabs, favorites, themes, settings, changed shortcuts, history, active logins and cookies, website data and saved passwords from ArcMod or Arc, and bookmarks, open tabs, history, cookies, website data and saved passwords from Chrome, Brave or Edge. Safari supplies bookmarks and history (and may need Full Disk Access).
 - **Passkeys**: a built-in Touch ID authenticator, since Electron has no passkey prompt. Passkeys stored in iCloud Keychain or on a phone can't be used.
 
 ### Accept an address suggestion
@@ -91,6 +91,10 @@ Open **Settings → General → Import from another browser** in a regular windo
 
 Before copying logins, website data or saved passwords from Arc, ArcMod, Chrome, Brave or Edge, OpenArc previews what was found and asks you to confirm. Nothing in the source browser is modified — data is only copied.
 
+macOS 27 protects the Chrome, Brave and Edge data folders. OpenArc opens a folder window at the right place. Keep that folder open and click **Allow Access**. If macOS still refuses, open **System Settings → Privacy & Security → Files & Folders** and allow OpenArc. If it isn’t listed, turn on OpenArc under **Full Disk Access**. Then reopen OpenArc and import again.
+
+- **Bookmarks** from Chrome, Brave, Edge and Safari become pinned tabs in your current Space, and their folders become pinned folders. The bookmarks bar goes straight into the pinned section. **Other bookmarks** gets its own folder, unless it’s all you have. If an earlier version put everything in an “Imported from” folder, the next import opens that folder out where it is. A folder you renamed stays as it is.
+- **Open tabs** adds the tabs open in Chrome, Brave or Edge to Today, or the ones that were open when you last quit it. Tabs pinned there are pinned here. They load when you click them. Tab groups, pop-ups, web app windows and private windows stay behind.
 - **Archived tabs** brings over eligible Arc and ArcMod archive entries from the past 90 days. OpenArc keeps up to 2,000 entries, preserves existing items and skips entries whose profile cannot be identified. If you import your Spaces later, archived tabs reconnect to their original Space within the same profile.
 - **Extensions** offers to reinstall supported Chrome Web Store extensions in matching profiles. Review each package and its permissions. Disabled extensions stay disabled. OpenArc preserves existing installations and leaves unpacked extensions, extension settings and saved grants behind.
 - **Active logins & cookies** and **Saved passwords**: macOS prompts once to allow OpenArc to read `"<Browser> Safe Storage"` from Keychain (for ArcMod, `"Arc Safe Storage"`). OpenArc decrypts cookies (including Chromium 130+ host-bound cookies) and HTTPS logins locally, then re-encrypts them into OpenArc’s own profile session and password vault.
@@ -160,7 +164,7 @@ Open **Browser Settings → Privacy and security → Security** to manage [phish
 
 ## Known limitations
 
-- OpenArc uses Electron with its own browser features. Some site checks, extension APIs and media layouts can behave differently from Chrome. Browser sync is unavailable. [Local warnings](#local-domain-warnings) check domains and cannot scan downloaded file contents. [Web Push](web-push.md#web-push) works only while OpenArc is running. Trusted native PushEvent semantics are unavailable.
+- OpenArc uses Electron with its own browser features. Some site checks, extension APIs and media layouts can behave differently from Chrome. Browser sync is unavailable. [Local warnings](#local-domain-warnings) check domains and cannot scan downloaded file contents. [Web Push](web-push.md#web-push) works with every window closed, as long as OpenArc hasn’t been quit. Trusted native PushEvent semantics are unavailable.
 - Federated Credential Management (FedCM) and the browser Payment Request dialog are unavailable. Sites that check for these interfaces can offer an alternative sign-in or checkout. See [browser compatibility](../BROWSER_JOURNEYS.md#compatibility-sample).
 - External HTTP(S) links and commands from other apps follow separate paths. An app that checks a list of supported browsers may reject OpenArc before it sends a link.
 - OpenArc delivers supported `chrome.webRequest` events to Manifest V3 workers. Ordinary MV3 extensions cannot use blanket blocking listeners. Content blockers such as uBlock Origin Lite use `declarativeNetRequest`.

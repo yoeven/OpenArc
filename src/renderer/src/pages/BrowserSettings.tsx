@@ -18,11 +18,12 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import type { BrowserInfo } from '@shared/types'
+import { AppIcon } from '../components/AppIcon'
 import { invoke, on } from '../lib/api'
 import { useStore } from '../lib/store'
 import { useAppearanceDark } from '../lib/theme'
 import { AboutPage, AccessibilityPage, AppearancePage, DefaultBrowserPage, DownloadsPage, LanguagesPage, ResetPage, SearchPage, StartupPage, SystemPage } from './settings/browser/general'
-import { CancelIcon, Card, CR_DARK, CR_LIGHT, IconButton, Logo, OpenInNewIcon, Query, OpenArcMark, type PageProps } from './settings/browser/kit'
+import { CancelIcon, Card, CR_DARK, CR_LIGHT, IconButton, OpenInNewIcon, Query, OpenArcMark, type PageProps } from './settings/browser/kit'
 import { Modal } from './settings/Modal'
 import { PerformancePage } from './settings/browser/performance'
 import { AutofillPage, PeoplePage } from './settings/browser/people'
@@ -187,7 +188,7 @@ export function BrowserSettingsPage({ section }: { section: string }): React.JSX
   const nav = <Nav current={q ? null : page.id} onGo={(id) => go(id)} />
   const title = (
     <>
-      <Logo size={28} />
+      <AppIcon size={28} />
       <h1 className="whitespace-nowrap text-[22px] font-normal leading-7">Settings</h1>
     </>
   )

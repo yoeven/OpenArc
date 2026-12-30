@@ -4,7 +4,7 @@ import type { ImportSource } from '@shared/actions'
 import type { Settings } from '@shared/types'
 import { invoke } from '../../lib/api'
 import { useStore } from '../../lib/store'
-import { IMPORT_NAMES, IMPORT_SOURCES, SPACE_MERGE, ImportConfirmPanel, StorageFailures, ImportPrivateData, ImportProfileField, isArcSource, supportsPrivateImport, useImportProfiles, type ImportKind } from '../../components/ImportProfiles'
+import { IMPORT_NAMES, IMPORT_SOURCES, defaultKinds, importPlaces, SPACE_MERGE, ImportConfirmPanel, StorageFailures, ImportPrivateData, ImportProfileField, useImportProfiles } from '../../components/ImportProfiles'
 import { ACCENT, Button, Card, Pane, Row, Sheet, Toggle } from './ui'
 
 const SOURCE_COLORS: Record<ImportSource, string> = { arc: '#fc4c64', arcmod: '#fc4c64', chrome: '#4285f4', safari: '#1a9bf0', brave: '#fb542b', edge: '#0f9d8f' }
@@ -81,17 +81,12 @@ function ImportSheet({ profileId, onClose }: { profileId: string; onClose: () =>
   useLayoutEffect(() => {
     if (!picker.failures.length) status.current?.scrollIntoView({ block: 'nearest' })
   }, [result, picker.failures.length])
-  const forSource = (source: ImportSource): ImportKind[] =>
-    supportsPrivateImport(source)
-      ? ['bookmarks', 'history', ...(isArcSource(source) ? (['settings'] as const) : []), 'cookies', 'siteData', 'passwords']
-      : ['bookmarks', 'history']
-
   const run = async (source: ImportSource, name: string): Promise<void> => {
     if (busy) return
     setImporting(source)
     setResult(null)
     try {
-      const response = await picker.run(source, name, forSource(source))
+      const response = await picker.run(source, name, defaultKinds(source))
       if (response) setResult(response.summary)
     } catch (e) {
       setResult(String((e as Error)?.message ?? e))
@@ -124,7 +119,7 @@ function ImportSheet({ profileId, onClose }: { profileId: string; onClose: () =>
         {!picker.confirm && (
           <p className="mb-3 text-[12px] leading-[17px] oa-dim">
             {picker.choice
-              ? 'Bookmarks become a pinned folder in your current Space. History, logins and website data go into the profile for this Space.'
+              ? importPlaces(picker.choice.source) + ' History, logins and website data go into the profile for this Space.'
               : `Arc and ArcMod import every profile into its matching OpenArc profile. ${SPACE_MERGE}`}
           </p>
         )}

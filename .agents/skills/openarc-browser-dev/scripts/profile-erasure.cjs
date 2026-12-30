@@ -16,6 +16,7 @@ const modules = {
   './windows': { windows: { all: () => [] } },
   './menu': { rebuildMenu() {} },
   './webNotifications': { clearWebNotifications() {} },
+  './secrets': require('./secrets-fixture.cjs')({ isEncryptionAvailable: () => true, encryptString: Buffer.from, decryptString: String }),
   './perf': { timed: (_, f) => f() }
 }
 function load(name, additional = '') {
@@ -259,11 +260,11 @@ async function run() {
       fs.writeFileSync(file, damaged)
       const module = reopened(name)
       assert.equal((module.listPasskeys ?? module.listAddresses)(kept).length, 0)
-      module.save(name === 'autofill' ? { profileId: kept, name: 'New' } : [])
+      await module.save(name === 'autofill' ? { profileId: kept, name: 'New' } : [])
       assert.deepEqual(copies().map(entry => fs.readFileSync(join(userData, entry), 'utf8')), [damaged], name)
       for (const entry of copies()) fs.unlinkSync(join(userData, entry))
     }
-    reopened(name).save(name === 'autofill' ? { profileId: kept, name: 'New' } : [])
+    await reopened(name).save(name === 'autofill' ? { profileId: kept, name: 'New' } : [])
     assert.deepEqual(copies(), [], 'A healthy file is not moved')
   }
   console.log('Profile deletion, stale writes, backup recovery, symlink, session, transfer, vault and passkey checks passed')

@@ -26,6 +26,8 @@ module.exports = async (req, dir) => {
       (!what || (last.what.length === what.length && what.every(item => last.what.includes(item))))
   }
   let sourceChecks = 0
+  let accessChecks = 0
+  let accessDenied = false
   const privateImports = []
   let removal = 0
   const intercepted = []
@@ -79,7 +81,7 @@ module.exports = async (req, dir) => {
           found: true,
           spaces: arc ? 3 : undefined,
           bookmarks: 5,
-          tabs: arc ? 2 : undefined,
+          tabs: arc ? 2 : payload.source === 'safari' ? undefined : 4,
           archivedTabs: arc ? 34 : undefined,
           extensions: arc ? 3 : undefined,
           profiles: arc ? 2 : 1,
@@ -108,6 +110,10 @@ module.exports = async (req, dir) => {
         sourceChecks++
         return [...Object.keys(browsers), 'arc', 'arcmod']
       }
+      if (action === 'app.importAccess') {
+        accessChecks++
+        return accessDenied ? { granted: false, error: 'Fixture access needed' } : { granted: true }
+      }
       if (action === 'app.importProfiles') return browsers[payload.source]
       if (action === 'app.import') {
         imports.push(payload)
@@ -127,7 +133,7 @@ module.exports = async (req, dir) => {
           ...(payload.what.includes('siteData') ? { siteDataProfiles: payload.source === 'arcmod' ? 2 : 1, restartRequired: true } : {})
         }
         if (payload.source === 'arc' || payload.source === 'arcmod') return { spaces: 1, mergedSpaces: 2, bookmarks: 3, tabs: 1, history: 1, settings: 1, shortcuts: 1, ...extras }
-        return { bookmarks: 2, history: 1, ...extras }
+        return { bookmarks: 2, history: 1, ...(payload.what.includes('tabs') ? { tabs: 4 } : {}), ...extras }
       }
       if (action === 'state.get' || action === 'layout.slots' || (action === 'settings.update' && payload.onboarding)) return act(action, payload)
       throw Error('Unexpected action ' + action)
@@ -191,8 +197,8 @@ module.exports = async (req, dir) => {
     await until(() => ui(dialog + '?.innerText.includes("Bring your Chrome · Work to OpenArc")'), 'setup confirm')
     await capture('setupConfirm')
     await click('Import')
-    checks.setupTarget = imported(1, 'chrome', 'Profile 2') && (await progress()).includes('chrome:Profile 2')
-    checks.setupStatus = await ui(status + '?.includes("Chrome · Work") && ' + status + '?.includes("42 active login cookies")')
+    checks.setupTarget = imported(1, 'chrome', 'Profile 2', ['bookmarks', 'tabs', 'history', 'cookies', 'siteData', 'passwords']) && (await progress()).includes('chrome:Profile 2')
+    checks.setupStatus = await ui(status + '?.includes("Chrome · Work") && ' + status + '?.includes("2 bookmarks, 4 open tabs, 1 history entry, 42 active login cookies")')
     await click('Chrome')
     checks.individual = await ui('((el)=>el.value === "Default" && el.options[1].disabled && !el.options[2].disabled)(' + chooser + ')')
     await click('Back')
@@ -243,7 +249,7 @@ module.exports = async (req, dir) => {
     await click('Continue')
     await until(() => ui(dialog + '?.innerText.includes("Bring your Brave · Second to OpenArc")'), 'brave confirm')
     await click('Import')
-    checks.preferencesTarget = imported(4, 'brave', 'Profile 1') && await ui(status + '?.includes("Brave · Second")')
+    checks.preferencesTarget = imported(4, 'brave', 'Profile 1', ['bookmarks', 'tabs', 'history', 'cookies', 'siteData', 'passwords']) && await ui(status + '?.includes("Brave · Second")')
     await click('Restart OpenArc to Finish')
     checks.preferencesRelaunch = relaunched === 1
     await click('ArcMod')
@@ -268,7 +274,7 @@ module.exports = async (req, dir) => {
     checks.noDiscoveryUntilImport = sourceChecks === 0
     await page.loadURL('openarc://browser-settings/people/importData')
     await select('chrome', browser)
-    checks.browserChromeOptions = await ui('!' + button('Settings')) && await checked('Active logins and cookies')
+    checks.browserChromeOptions = await ui('!' + button('Settings')) && await checked('Active logins and cookies') && await checked('Open tabs')
     await click('Import')
     checks.discoveryOnImport = sourceChecks === 1
     await field('browserSettings')
@@ -279,7 +285,7 @@ module.exports = async (req, dir) => {
     await click('Import')
     await until(() => ui(dialog + '?.innerText.includes("Bring your Google Chrome · Work to OpenArc")'), 'browser confirm')
     await click('Import')
-    checks.browserTarget = imported(6, 'chrome', 'Profile 2') && await ui(status + '?.includes("Google Chrome · Work")')
+    checks.browserTarget = imported(6, 'chrome', 'Profile 2', ['bookmarks', 'tabs', 'history', 'cookies', 'siteData', 'passwords']) && await ui(status + '?.includes("Google Chrome · Work")')
     await click('Done')
     await page.loadURL('openarc://browser-settings/people/importData')
     await select('arc', browser)
@@ -366,16 +372,23 @@ module.exports = async (req, dir) => {
     signInsImported = true
     await click('Edge')
     await until(() => ui(dialog + '?.innerText.includes("Bring your Edge to OpenArc")'), 'repeat import choices')
-    checks.repeatImport = await marked('Bookmarks') && await marked('Saved passwords') && await marked('Active logins and cookies') === false && await marked('Website data') === false && await warning()
+    checks.openTabs = await ui(row('Open tabs') + '?.innerText.includes("4 tabs, added to Today")')
+    checks.repeatImport = await marked('Bookmarks') && await marked('Open tabs') && await marked('Saved passwords') && await marked('Active logins and cookies') === false && await marked('Website data') === false && await warning()
     await ui(row('Active logins and cookies') + '.scrollIntoView({ block: "center" })')
     await wait(100)
     await capture('repeatImport')
     const repeatCount = imports.length
     await click('Import')
-    checks.repeatPayload = imported(repeatCount + 1, 'edge', 'Default', ['bookmarks', 'history', 'passwords'])
+    checks.repeatPayload = imported(repeatCount + 1, 'edge', 'Default', ['bookmarks', 'tabs', 'history', 'passwords'])
+    accessDenied = true
+    const beforeDenied = [imports.length, accessChecks]
+    await click('Edge')
+    await until(() => ui(status + '?.includes("Fixture access needed")'), 'protected browser message')
+    checks.protectedBrowser = imports.length === beforeDenied[0] && accessChecks === beforeDenied[1] + 1 && await ui(button('Edge') + '?.disabled === false')
+    accessDenied = false
     await click('Safari')
-    await until(() => ui(dialog + '?.innerText.includes("Safari bookmarks. Reading List is not included.")'), 'Safari choices')
-    checks.safariReadingList = true
+    await until(() => ui(dialog + '?.innerText.includes("Reading List is not included.")'), 'Safari choices')
+    checks.safariReadingList = await ui('!' + row('Open tabs'))
     await click('Back')
     checks.noRealImport = !Object.keys((await state()).folders).length && (await state()).profiles.length === 1
     return { checks, failed: Object.keys(checks).filter(key => !checks[key]) }
