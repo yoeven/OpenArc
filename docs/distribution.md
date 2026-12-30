@@ -34,10 +34,13 @@ To verify a real upgrade, use disposable Macs or VMs for both architectures. Ins
 
 [The release workflow](../.github/workflows/release.yml) publishes a version without an Apple membership. To release:
 
-1. Raise `version` in `package.json` and add a matching `## X.Y.Z` section at the top of `CHANGELOG.md`. The section becomes the release notes.
-2. Push to `main`. The workflow stops there if that version is already published.
+1. Raise `version` in `package.json` and add a matching `## X.Y.Z` section at the top of `CHANGELOG.md`. The section becomes the release notes unless you write your own.
+2. Push to `main`. Pushing never publishes.
+3. On GitHub, choose **Releases → Draft a new release**, create the tag `vX.Y.Z` on `main` and click **Publish release**. Leave the description empty to use the `CHANGELOG.md` section. Don’t attach files: the workflow skips a release that already has some.
 
-Otherwise it runs [the download workflow](../.github/workflows/dmg.yml), which builds both disk images and tests them on Apple Silicon and Intel. Only then does it sign `SHA256SUMS.txt` with the update key and publish `vX.Y.Z` as the latest release. To retry a failed run, start **Release** by hand on `main`.
+The workflow turns the release back into a draft within about a minute, so nobody gets a version without its downloads. It then runs [the download workflow](../.github/workflows/dmg.yml), which builds both disk images and tests them on Apple Silicon and Intel. Only if that passes does it sign `SHA256SUMS.txt` with the update key, add the files and publish the release again.
+
+If a run fails, the release stays a draft. Re-run the failed jobs from **Actions** for a temporary problem. To change the code, delete the draft and its tag, push the fix and create the release again. The tag must match `package.json`, and its commit must contain the workflow.
 
 Copies built with `OPENARC_RELEASE_REPOSITORY` update themselves from these releases, through [`selfUpdate.ts`](../src/main/selfUpdate.ts). They skip drafts and pre-releases, check the signature, checksum, version and code signature, and swap the app as it quits. A copy in a folder the account can’t change stays on manual updates.
 

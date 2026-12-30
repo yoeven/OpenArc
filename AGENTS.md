@@ -15,7 +15,7 @@ Shared project skills live in [`.agents/skills/`](.agents/skills/). Before worki
 
 - **Name:**
   - Product: **OpenArc**, never "Arc" or "Open Arc". The one exception is the slogan on the README banner, "The Open Arc browser". The mini window is "Little OpenArc".
-  - Pushing a new `version` in `package.json` to `main` [publishes it to everyone](docs/distribution.md#releases-on-github). Change it only for an intended release, with a matching `CHANGELOG.md` section.
+  - Publishing a GitHub release [builds it and sends it to everyone](docs/distribution.md#releases-on-github). Pushes never publish. The tag, `version` in `package.json` and a `CHANGELOG.md` section must match.
   - Versions are plain `X.Y.Z` in tags, titles, file names and release notes. Never add `beta.1` or another suffix.
   - Bundle id `com.openarc.browser`, user data `~/Library/Application Support/OpenArc`, internal scheme `openarc://`.
 - **Reference:**

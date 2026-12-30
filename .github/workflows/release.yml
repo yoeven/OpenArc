@@ -1,11 +1,9 @@
 name: Release
 
-# Pushing a new version in package.json to main builds, checks and publishes it. Other pushes stop after the first job.
+# Publishing a release on GitHub builds, checks and adds its downloads. Pushes never publish.
 on:
-  push:
-    branches: [main]
-    paths: [package.json]
-  workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -14,38 +12,39 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+env:
+  GH_REPO: ${{ github.repository }}
+  TAG: ${{ github.event.release.tag_name }}
+
 jobs:
   version:
+    # `pnpm release` publishes with its files already attached.
+    if: ${{ !github.event.release.assets[0] }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-      publish: ${{ steps.version.outputs.publish }}
+    permissions:
+      contents: write
     steps:
+      - name: Hide the release until its downloads pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$TAG" --draft=true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - id: version
-        name: Look for an unpublished version with release notes
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Match the tag to package.json and the release notes
         run: |
           version=$(node -p 'require("./package.json").version')
-          [[ "$GITHUB_REF" == refs/heads/main && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
-          publish=true
-          if grep -Fxq "v$version" <<< "$tags"; then publish=false; fi
-          if [[ $publish == true ]]; then grep -Fxq "## $version" CHANGELOG.md || { echo "Add '## $version' to CHANGELOG.md"; exit 1; }; fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::package.json needs a plain X.Y.Z version"; exit 1; }
+          [[ "$TAG" == "v$version" ]] || { echo "::error::The tag is $TAG but package.json says $version. Delete the draft and its tag, then use v$version."; exit 1; }
+          grep -Fxq "## $version" CHANGELOG.md || { echo "::error::Add '## $version' to CHANGELOG.md"; exit 1; }
 
   build:
     needs: version
-    if: needs.version.outputs.publish == 'true'
     uses: ./.github/workflows/dmg.yml
 
   publish:
-    needs: [version, build]
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -64,11 +63,13 @@ jobs:
         run: |
           (cd release/downloads && sha256sum -c SHA256SUMS.txt)
           node build/sign-update.cjs release/downloads
-      - name: Publish the release
+      - name: Add the downloads and publish
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.version.outputs.version }}
         run: |
-          awk -v heading="## $VERSION" '$0 == heading { found = 1; next } /^## / { found = 0 } found' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
-          # Files upload to a draft first, so nobody sees a release without them.
-          gh release create "v$VERSION" release/downloads/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "OpenArc $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest
+          gh release view "$TAG" --json body --jq .body > "$RUNNER_TEMP/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            awk -v heading="## ${TAG#v}" '$0 == heading { found = 1; next } /^## / { found = 0 } found' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          fi
+          gh release upload "$TAG" release/downloads/* --clobber
+          gh release edit "$TAG" --title "OpenArc ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md" --draft=false

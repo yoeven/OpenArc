@@ -142,6 +142,8 @@ async function main() {
   await new Promise(resolve => setTimeout(resolve, 50))
   assert.equal(blocked.takeFailedUpdate(), undefined)
   untouched('failed swap')
+  const workflow = fs.readFileSync(join(__dirname, '../../../../.github/workflows/release.yml'), 'utf8')
+  assert.match(workflow, /^on:\n  release:\n    types: \[published\]\n\n/m, 'only a GitHub release publishes')
   console.log('Checked signatures, checksums, version, cancellation, replacement, cleanup and rollback')
 }
 
