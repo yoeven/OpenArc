@@ -1,11 +1,9 @@
 name: macOS CI
 
 on:
-  # A push or pull request runs the checks for the files it changed. Start this by hand to run every offline test.
-  push:
-    branches: [main]
-    paths-ignore: ['**/*.md', 'docs/**']
+  # A pull request runs the checks for the files it changed. Start this by hand to run every offline test.
   pull_request:
+    paths-ignore: ['**/*.md', 'docs/**']
   workflow_dispatch:
 
 permissions:
@@ -77,7 +75,6 @@ jobs:
           range=HEAD^1..HEAD
           if [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             range="$BEFORE..HEAD^2"
-            if [[ "$GITHUB_EVENT_NAME" == push ]]; then range="$BEFORE..HEAD"; fi
           fi
           changed=$(git diff --name-only --diff-filter=ACMRT "$range")
           offline=$(node "$scripts/check-browser.mjs" --list | awk '$1=="standalone" {$1="";print}')

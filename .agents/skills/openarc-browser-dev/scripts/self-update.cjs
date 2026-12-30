@@ -144,6 +144,7 @@ async function main() {
   untouched('failed swap')
   const workflow = fs.readFileSync(join(__dirname, '../../../../.github/workflows/release.yml'), 'utf8')
   assert.match(workflow, /^on:\n  release:\n    types: \[published\]\n\n/m, 'only a GitHub release publishes')
+  for (const name of ['ci', 'dmg', 'release']) assert.doesNotMatch(fs.readFileSync(join(__dirname, `../../../../.github/workflows/${name}.yml`), 'utf8'), /^  push:/m, name + ' never runs on a push')
   console.log('Checked signatures, checksums, version, cancellation, replacement, cleanup and rollback')
 }
 

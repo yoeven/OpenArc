@@ -13,23 +13,17 @@ on:
       google_push:
         type: boolean
         default: true
-      release:
-        type: boolean
-        default: true
-  push:
-    branches: ['release/**', 'codex/production-arcmod']
 
 permissions:
   contents: read
 
 env:
   OPENARC_RELEASE_REPOSITORY: ${{ github.repository }}
-  OPENARC_DMG_PUSH: ${{ ((github.event_name == 'workflow_dispatch' && inputs.google_push == false) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[no-push]'))) && '0' || '1' }}
-  OPENARC_PUSH_PROVIDER: ${{ ((github.event_name == 'workflow_dispatch' && inputs.google_push == false) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[no-push]'))) && 'none' || 'google' }}
+  OPENARC_DMG_PUSH: ${{ inputs.google_push && '1' || '0' }}
+  OPENARC_PUSH_PROVIDER: ${{ inputs.google_push && 'google' || 'none' }}
 
 jobs:
   images:
-    if: inputs.release || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[verify-dmg]')
     runs-on: macos-26
     timeout-minutes: 15
     steps:
