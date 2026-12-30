@@ -1,0 +1,4 @@
+{
+  "name": { "message": "OpenArc conformance" },
+  "greet": { "message": "Hello $WHO$, you have $1 items", "placeholders": { "who": { "content": "$2" } } }
+}

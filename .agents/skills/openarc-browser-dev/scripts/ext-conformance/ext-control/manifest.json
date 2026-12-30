@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "OpenArc conformance (browser control)",
+  "description": "Takes control of the browser's privacy and accessibility settings, answers WebAuthn requests for pages, and starts downloads with POST.",
+  "version": "1.0",
+  "background": {
+    "service_worker": "control-sw.js"
+  },
+  "options_page": "page.html",
+  "permissions": [
+    "privacy",
+    "accessibilityFeatures.read",
+    "accessibilityFeatures.modify",
+    "webAuthenticationProxy",
+    "downloads",
+    "tabs",
+    "scripting"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArvcE9rA8rqC4QQaNTRKcSGQ4EZj3rbwOavnVW3bfTbaGEJ3mmykp85w11WD6lTh7ZTE7VKq2P6g++or2NWpGDWqBvqTG04Z4n6QKrYoQo+iSJlZMzAT7jQ9qZ+YryGBI3rz8QjIQHBiLQlso2wZG5GO3etY7jMSlfaMEr1desbPRGKsOTF6a21hAbbqeNp/8C3KDFV7ZCA6ich3hr1fOlTFuM6hDbbzcw29LpTZKFA85cwjlfk4ne1bfhgZGddD8GlgBaGATcNHAsL1ipGvBn32BrM60Grq1omknqqHqNFnsqYx/yldULaTxEo0uadwzHLwdS4E4CeHgAfx9EDYLrQIDAQAB"
+}

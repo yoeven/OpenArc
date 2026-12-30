@@ -1,0 +1,20 @@
+allowBuilds:
+  electron: true
+  esbuild: true
+  electron-winstaller: false
+patchedDependencies:
+  electron-chrome-extensions@4.9.0: patches/electron-chrome-extensions@4.9.0.patch
+  electron-chrome-web-store@0.13.0: patches/electron-chrome-web-store@0.13.0.patch
+overrides:
+  plist@^3: 5.2.2
+  adm-zip@<0.6.1: 0.6.1
+  cross-spawn@^7: 7.1.1
+  tar@^7: 8.1.7
+  'minimatch@>=7 <11.0.8': 11.0.13
+  '@electron/asar@^3': 4.3.4
+  glob@^14: 14.0.6
+  semver@^5: 5.7.3
+  semver@^6: 6.3.2
+  semver@^7: 7.8.6
+  # OpenArc ships on macOS only. Skip the Windows installer and its legacy glob dependency.
+  'app-builder-lib>electron-builder-squirrel-windows': '-'

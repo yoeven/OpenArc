@@ -1,0 +1,547 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Helvetica Neue', sans-serif;
+  --font-mono: 'SF Mono', ui-monospace, Menlo, monospace;
+}
+
+:root {
+  --oa-bg: linear-gradient(160deg, #1b1630 0%, #0e0a19 60%);
+  --oa-window-bg: rgba(8, 6, 26, 0.76);
+  --oa-idle-bg: transparent;
+  --oa-base: #0e0a19;
+  --oa-accent: #383fd1;
+  --oa-accent-text: #fff;
+  --oa-select: var(--oa-accent);
+  --oa-text: rgba(255, 255, 255, 0.92);
+  --oa-text-dim: rgba(255, 255, 255, 0.58);
+  --oa-text-faint: rgba(255, 255, 255, 0.32);
+  --oa-hover: rgba(255, 255, 255, 0.09);
+  --oa-active: rgba(255, 255, 255, 0.17);
+  --oa-pill: rgba(255, 255, 255, 0.1);
+  --oa-tile: rgba(255, 255, 255, 0.1);
+  --oa-tile-active: rgba(255, 255, 255, 0.5);
+  --oa-tile-fill: rgba(135, 135, 141, 0.8);
+  --oa-divider: rgba(255, 255, 255, 0.08);
+  --oa-overlay-bg: #161616;
+  --oa-overlay-border: rgba(255, 255, 255, 0.12);
+  --oa-grain: 0.1;
+  color-scheme: dark;
+}
+
+.oa-page-loading {
+  width: 48px;
+  height: min(4px, 100%);
+  border-radius: 999px;
+  background: light-dark(black, white);
+  opacity: 0.7;
+  animation: oa-page-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes oa-page-pulse {
+  0%, 100% { opacity: 0; transform: scaleX(0.875); }
+  50% { opacity: 0.7; transform: scaleX(1); }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+html[data-view='shell'],
+html[data-view='overlay'],
+html[data-view='hud'],
+html[data-view='pip'],
+html[data-view='little'] {
+  background: transparent;
+}
+
+html[data-view='page'] body {
+  user-select: text;
+}
+
+input,
+textarea {
+  user-select: text;
+}
+
+button {
+  cursor: default;
+}
+
+.drag {
+  -webkit-app-region: drag;
+}
+
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+.oa-text {
+  color: var(--oa-text);
+}
+.oa-dim {
+  color: var(--oa-text-dim);
+}
+.oa-faint {
+  color: var(--oa-text-faint);
+}
+/* Arc's Space title and New Tab row: between dim and faint. */
+.oa-mid {
+  color: color-mix(in srgb, var(--oa-text-dim) 78%, transparent);
+}
+
+.oa-scroll {
+  overflow-y: auto;
+  overscroll-behavior: none;
+  scrollbar-width: none;
+}
+.oa-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* Match the continuous corners of Arc's 36 pt rows, address field and Favorites. */
+.oa-sidebar-tile,
+.oa-row {
+  border-radius: 15.5px;
+  corner-shape: superellipse(1.36);
+}
+.oa-space-strip {
+  /* Plain center alignment makes the leading edge unreachable once the icons overflow. */
+  justify-content: safe center;
+}
+.oa-space-mark {
+  transition: opacity 120ms ease-out, filter 120ms ease-out;
+}
+.oa-space-strip button:focus-visible {
+  outline: 2px solid var(--oa-text);
+  outline-offset: -2px;
+}
+.oa-tab-label {
+  font-weight: 500;
+  letter-spacing: -0.16px;
+}
+.oa-split-segment {
+  container-type: inline-size;
+  background: color-mix(in srgb, var(--oa-text) 6%, transparent);
+}
+.oa-split-segment:hover {
+  background: var(--oa-hover);
+}
+@container (width < 56px) {
+  .oa-split-segment:hover > :not(button) {
+    visibility: hidden;
+  }
+  .oa-split-segment > button {
+    right: calc(50% - 11px);
+  }
+}
+.oa-row {
+  transition: background-color 120ms ease;
+}
+.oa-row:hover {
+  background: var(--oa-hover);
+}
+.oa-row[data-active='true'] {
+  background: var(--oa-active);
+}
+
+.oa-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--oa-text-dim);
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+/* Arc's size for the buttons inside a tab row and the URL pill. `.oa-icon-btn` is unlayered, so Tailwind's size utilities lose to it. */
+.oa-icon-btn-sm {
+  width: 22px;
+  height: 22px;
+}
+.oa-icon-btn:hover:not(:disabled) {
+  background: var(--oa-hover);
+  color: var(--oa-text);
+}
+.oa-icon-btn:disabled {
+  opacity: 0.35;
+}
+
+.oa-peek-backdrop, .oa-peek-tint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* The outer frame stays opaque. Inside it the live page contributes 30% of the colour. */
+.oa-peek-tint {
+  padding: 19px;
+  border-radius: 25px;
+  mask: linear-gradient(#000, #000) no-clip, linear-gradient(rgb(0 0 0 / 30%) 0 0) content-box;
+  mask-composite: exclude;
+}
+/* The Command Bar shares this overlay and sits above the native preview. */
+.oa-peek-covered {
+  mask: linear-gradient(#000 0 0), linear-gradient(#000 0 0) center / min(80%, 100% - 104px) calc(100% - 24px) no-repeat;
+  mask-composite: exclude;
+}
+.oa-peek-button {
+  background: light-dark(#fafaff, #050627);
+  color: light-dark(#17172e, #efefff);
+  box-shadow: 0 2px 9px rgb(0 0 0 / 20%);
+  transition: background-color 120ms, transform 120ms;
+}
+.oa-peek-button:hover { background: light-dark(#ececf8, #202041); }
+/* ArcMod keeps the picked Space hue on the controls, independent of the linked page. */
+:root[data-dark="false"] [data-peek-theme="custom"] .oa-peek-button {
+  background: hsl(from var(--oa-base) h s 96.6%);
+}
+:root[data-dark="false"] [data-peek-theme="custom"] .oa-peek-button:hover {
+  background: hsl(from var(--oa-base) h s 95%);
+}
+:root[data-dark="true"] [data-peek-theme="custom"] .oa-peek-button {
+  background: hsl(from var(--oa-base) h s 6%);
+  color: hsl(from var(--oa-base) h s 94.5%);
+}
+:root[data-dark="true"] [data-peek-theme="custom"] .oa-peek-button:hover {
+  background: hsl(from var(--oa-base) h s 18%);
+}
+.oa-peek-button:active { transform: scale(.94); }
+@media (prefers-reduced-motion: reduce) {
+  .oa-peek-button { transition: none; }
+  .oa-peek-button:active { transform: none; }
+}
+
+.oa-grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--oa-grain);
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
+}
+
+.oa-card {
+  background: var(--oa-overlay-bg);
+  border: 1px solid var(--oa-overlay-border);
+  border-radius: 12px;
+  box-shadow:
+    0 30px 80px rgba(0, 0, 0, 0.45),
+    0 8px 24px rgba(0, 0, 0, 0.25);
+  color: var(--oa-text);
+}
+
+@keyframes oa-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.oa-spin {
+  animation: oa-spin 0.8s linear infinite;
+}
+
+/* Picture-in-picture pop-outs, to Arc's measured values (arc-parity.md). */
+.oa-pip-frame {
+  border-radius: 6px;
+}
+.oa-pip-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+}
+/* The rim that resizes; main/pip.ts (GRAB) tells the native cursors the same sizes. OpenArc's own, not Arc's: the video's 6px sides stop short of the progress bar and its 14px corners of the tiles; a call's rim is the 4px around its page. */
+.oa-pip-grab {
+  --side: 6px;
+}
+.oa-pip-call .oa-pip-grab {
+  --side: 4px;
+  -webkit-app-region: no-drag;
+}
+.oa-pip-grab[data-edge='n'],
+.oa-pip-grab[data-edge='s'] {
+  left: 0;
+  right: 0;
+  height: var(--side);
+  cursor: ns-resize;
+}
+.oa-pip-grab[data-edge='w'],
+.oa-pip-grab[data-edge='e'] {
+  top: 0;
+  bottom: 0;
+  width: var(--side);
+  cursor: ew-resize;
+}
+.oa-pip-grab[data-edge='nw'],
+.oa-pip-grab[data-edge='ne'],
+.oa-pip-grab[data-edge='sw'],
+.oa-pip-grab[data-edge='se'] {
+  width: 14px;
+  height: 14px;
+}
+.oa-pip-grab[data-edge^='n'] {
+  top: 0;
+}
+.oa-pip-grab[data-edge^='s'] {
+  bottom: 0;
+}
+.oa-pip-grab[data-edge$='w'] {
+  left: 0;
+}
+.oa-pip-grab[data-edge$='e'] {
+  right: 0;
+}
+.oa-pip-grab[data-edge='nw'],
+.oa-pip-grab[data-edge='se'] {
+  cursor: nwse-resize;
+}
+.oa-pip-grab[data-edge='ne'],
+.oa-pip-grab[data-edge='sw'] {
+  cursor: nesw-resize;
+}
+/* Hidden layers take no presses: visibility follows the fade out, and leads the fade in. */
+.oa-pip-layer {
+  transition: opacity 0.18s linear;
+}
+.oa-pip-layer[data-shown='false'] {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 0.18s linear,
+    visibility 0s linear 0.18s;
+}
+.oa-pip-tile {
+  display: flex;
+  height: 28px;
+  align-items: center;
+  border-radius: 6px;
+  background: rgba(224, 224, 224, 0.1115);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 0.12s;
+}
+.oa-pip-tile:hover {
+  background: rgba(233, 233, 233, 0.161);
+}
+/* The call pop-out's bar is opaque. Its hover is not measured. */
+/* The call pop-out is opaque, so Arc draws its text with macOS font smoothing. Chromium's smoothed semibold comes out
+   heavier than AppKit's; 560 is the weight whose label widths and ink match Arc's (measured on "Back to Tab" and "Close"). */
+.oa-pip-call {
+  -webkit-font-smoothing: auto;
+}
+.oa-pip-call .oa-pip-tile {
+  background: #373738;
+  font-weight: 560;
+}
+.oa-pip-call .oa-pip-tile:hover {
+  background: #434344;
+}
+.oa-pip-glow {
+  filter: drop-shadow(0 0 10px rgba(0, 0, 0, 0.2));
+}
+.oa-pip-mark {
+  transition: transform 0.12s ease-out;
+}
+.oa-pip-mark-main:hover {
+  transform: scale(1.045);
+}
+.oa-pip-mark-skip {
+  transform-origin: 50% 54%;
+}
+.oa-pip-mark-skip:hover {
+  transform: scale(1.09);
+}
+.oa-pip-track {
+  height: 5px;
+  background: rgba(255, 255, 255, 0.3);
+  transition: height 0.12s ease-out;
+}
+.oa-pip-scrub:hover .oa-pip-track,
+.oa-pip-scrubbing .oa-pip-track {
+  height: 10px;
+}
+.oa-pip-chat {
+  transition: transform 0.12s ease-out;
+}
+.oa-pip-chat:hover {
+  transform: scale(1.1);
+}
+
+/* Arc's recording dot: pure red fading to 40% and back, 0.75 s each way. */
+@keyframes oa-rec-pulse {
+  to {
+    opacity: 0.4;
+  }
+}
+.oa-rec-dot {
+  background: #ff0000;
+  animation: oa-rec-pulse 0.75s ease-in-out infinite alternate;
+}
+
+@keyframes oa-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Arc and macOS use continuous ("squircle") corners. A gentle superellipse keeps radii visually the same size;
+   circles and pills stay round, and page slots stay round to match the native page view's circular corners. */
+* {
+  corner-shape: superellipse(1.4);
+}
+.rounded-full,
+[class*='rounded-full'],
+[style*='50%'],
+[data-slot],
+[data-slot] *,
+.oa-round {
+  corner-shape: round;
+}
+
+.oa-little {
+  color: light-dark(rgb(0 0 0 / 80%), rgb(255 255 255 / 82%));
+}
+
+.oa-little-tool {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 27px;
+  border-radius: 5px;
+  opacity: 0.34;
+}
+
+.oa-little-tool:hover:enabled {
+  background: var(--oa-hover);
+  opacity: 1;
+}
+
+.oa-little-surface {
+  color: light-dark(#14142c, #f0f0fa);
+  background: light-dark(#f9f9ff, #060725);
+  box-shadow: 0 0 0 0.5px var(--oa-overlay-border), 0 4px 18px rgba(0,0,0,0.25);
+}
+
+@media (max-width: 630px) {
+  .oa-little header > div:first-child > span { display: none; }
+  .oa-little button[aria-label='Edit address'] { left: 4px; translate: none; max-width: calc(100% - 66px); }
+}
+
+@media (max-width: 500px) {
+  .oa-little-key { display: none; }
+}
+
+/* Only extension popups get this narrow. The address matters more than the rest of the bar. */
+@media (max-width: 400px) {
+  .oa-little header { gap: 4px; }
+  .oa-little-tool, .oa-little button[title='Choose Space'] { width: 22px; }
+  .oa-little-surface { max-width: 70px; }
+  .oa-little button[title^='Open in'] > span:first-child { display: none; }
+  .oa-little button[aria-label='Edit address'] { max-width: calc(100% - 54px); }
+}
+
+@keyframes oa-transfer {
+  from { transform: translateX(0) }
+  to { transform: translateX(186%) }
+}
+
+.oa-transfer {
+  width: 35%;
+  animation: oa-transfer 1s ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oa-page-loading,
+  .oa-spin,
+  .oa-rec-dot,
+  .oa-transfer { animation: none; }
+
+  /* Mark a download with unknown length without implying a percentage. */
+  .oa-transfer {
+    width: 100%;
+    mask-image: repeating-linear-gradient(135deg, black 0 3px, transparent 3px 6px);
+  }
+
+  .oa-row,
+  .oa-icon-btn,
+  .oa-space-mark,
+  .oa-pip-layer,
+  .oa-pip-layer[data-shown='false'],
+  .oa-pip-tile,
+  .transition-opacity,
+  .transition-colors,
+  .oa-pip-mark,
+  .oa-pip-track,
+  .oa-pip-chat,
+  .transition-transform,
+  .transition-all { transition: none; }
+
+  .oa-pip-mark-main:hover,
+  .oa-pip-mark-skip:hover,
+  .oa-pip-chat:hover { transform: none; }
+}
+
+.oa-dev-toolbar {
+  container-type: inline-size;
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+  color: rgb(255 255 255 / 91%);
+  background: repeating-linear-gradient(45deg, transparent 0 16px, rgb(255 255 255 / 1.9%) 16px 32px), var(--oa-dev-toolbar);
+  box-shadow: inset 0 -1px rgb(255 255 255 / 14%);
+}
+
+.oa-dev-toolbar[data-editing='true'][data-expanded='false'] {
+  box-shadow: inset 0 0 0 40px rgb(255 255 255 / 10%);
+}
+
+.oa-dev-toolbar[data-expanded='true'] {
+  color: var(--oa-text);
+  background: transparent;
+  box-shadow: inset 0 -0.5px var(--oa-hover);
+}
+
+.oa-dev-address {
+  letter-spacing: -0.1px;
+  font: 600 11px/1.2 ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+.oa-dev-address input::selection {
+  color: inherit;
+  background: rgb(255 255 255 / 24%);
+}
+
+.oa-dev-pins {
+  max-width: clamp(0px, round(down, 100cqi - 400px, 28px), 100cqi);
+}
+
+/* 241pt of fixed controls plus one 28pt address target. View > Developer retains these actions. */
+@container (width < 269px) {
+  .oa-dev-panels {
+    display: none;
+  }
+}
+
+@container (width < 420px) {
+  .oa-dev-captures {
+    display: none;
+  }
+}

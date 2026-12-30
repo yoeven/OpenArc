@@ -1,0 +1,5 @@
+{
+  "greeting": { "message": "Hallo" },
+  "only_default": { "message": "nur Deutsch" },
+  "title": { "message": "wenige Rechte" }
+}

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
+<dictionary title="OpenArc">
+  <suite name="Browser" code="core" description="Control normal and Little OpenArc windows. Private windows are excluded.">
+    <command name="count" code="corecnte">
+      <cocoa class="NSCountCommand"/>
+      <direct-parameter type="specifier"/>
+      <parameter name="each" code="kocl" type="type" optional="yes">
+        <cocoa key="ObjectClass"/>
+      </parameter>
+      <result type="integer"/>
+    </command>
+    <command name="make" code="corecrel" description="Create a window or an HTTP(S) tab. Use normal mode for a window. Place tabs at the beginning or end of a window or Space section, or before or after a tab.">
+      <cocoa class="OABrowserCreate"/>
+      <parameter name="new" code="kocl" type="type"><cocoa key="ObjectClass"/></parameter>
+      <parameter name="at" code="insh" type="location specifier" optional="yes"><cocoa key="Location"/></parameter>
+      <parameter name="with properties" code="prdt" type="record" optional="yes"><cocoa key="KeyDictionary"/></parameter>
+      <result type="specifier"/>
+    </command>
+    <command name="close" code="coreclos" description="Request a normal close, respecting unsaved changes.">
+      <direct-parameter type="specifier"/>
+    </command>
+    <command name="select" code="CrSelect"><direct-parameter type="specifier"/></command>
+    <command name="go back" code="CrSuBack"><direct-parameter type="specifier"/></command>
+    <command name="go forward" code="CrSuFwd "><direct-parameter type="specifier"/></command>
+    <command name="reload" code="CrSuRlod"><direct-parameter type="specifier"/></command>
+    <command name="stop" code="CrSustop"><direct-parameter type="specifier"/></command>
+    <command name="focus" code="SpaFocus"><direct-parameter type="specifier"/></command>
+    <command name="browser request" code="OArcRqst" description="Perform a structured OpenArc action using JSON.">
+      <cocoa class="OABrowserRequest"/>
+      <direct-parameter type="text"/>
+      <result type="text"/>
+    </command>
+    <class name="application" code="capp" description="OpenArc">
+      <cocoa class="NSApplication"/>
+      <property name="name" code="pnam" type="text" access="r"><cocoa key="oaName"/></property>
+      <property name="version" code="vers" type="text" access="r"><cocoa key="oaVersion"/></property>
+      <property name="frontmost" code="pisf" type="boolean" access="r"><cocoa key="oaFrontmost"/></property>
+      <element type="window" access="r"><cocoa key="oaBrowserWindows"/></element>
+      <element type="tab" access="w" description="Create a new Little OpenArc."/>
+    </class>
+    <class name="window" plural="windows" code="WiND">
+      <cocoa class="OABrowserWindow"/>
+      <element type="tab" access="r"><cocoa key="tabs"/></element>
+      <element type="space" access="r"><cocoa key="spaces"/></element>
+      <property name="id" code="ID  " type="text" access="r"><cocoa key="uniqueID"/></property>
+      <property name="name" code="pnam" type="text" access="r"><cocoa key="title"/></property>
+      <property name="index" code="pidx" type="integer" access="rw" description="One-based front-to-back position. Reorder visible browser windows on the same desktop."/>
+      <property name="closeable" code="hclb" type="boolean" access="r"/>
+      <property name="minimizable" code="ismn" type="boolean" access="r"/>
+      <property name="minimized" code="pmnd" type="boolean" access="rw"/>
+      <property name="resizable" code="prsz" type="boolean" access="r"/>
+      <property name="visible" code="pvis" type="boolean" access="rw" description="Hide or show the window without closing its tabs."/>
+      <property name="zoomable" code="iszm" type="boolean" access="r"/>
+      <property name="zoomed" code="pzum" type="boolean" access="rw"/>
+      <property name="incognito" code="inco" type="boolean" access="r"/>
+      <property name="mode" code="mode" type="text" access="r"/>
+      <property name="active tab" code="acTa" type="tab" access="r"><cocoa key="activeTab"/></property>
+      <property name="active space" code="acSp" type="space" access="r"><cocoa key="activeSpace"/></property>
+      <responds-to command="close"><cocoa method="performBrowserAction:"/></responds-to>
+    </class>
+    <class name="space" plural="spaces" code="sPaC">
+      <cocoa class="OABrowserSpace"/>
+      <element type="tab" access="r"><cocoa key="tabs"/></element>
+      <property name="id" code="ID  " type="text" access="r"><cocoa key="uniqueID"/></property>
+      <property name="title" code="pnam" type="text" access="r"/>
+      <responds-to command="focus"><cocoa method="performBrowserAction:"/></responds-to>
+    </class>
+    <class name="tab" plural="tabs" code="tAbB">
+      <cocoa class="OABrowserTab"/>
+      <property name="id" code="ID  " type="text" access="r"><cocoa key="uniqueID"/></property>
+      <property name="title" code="pnam" type="text" access="r"/>
+      <property name="URL" code="URL " type="text" access="rw" description="HTTP(S) address without embedded credentials, or empty for other pages."><cocoa key="scriptURL"/></property>
+      <property name="loading" code="ldng" type="boolean" access="r"/>
+      <property name="location" code="loca" type="text" access="rw" description="Set a regular tab to topApp (Favorite), pinned or unpinned (Today)."><cocoa key="scriptLocation"/></property>
+      <responds-to command="select"><cocoa method="performBrowserAction:"/></responds-to>
+      <responds-to command="go back"><cocoa method="performBrowserAction:"/></responds-to>
+      <responds-to command="go forward"><cocoa method="performBrowserAction:"/></responds-to>
+      <responds-to command="reload"><cocoa method="performBrowserAction:"/></responds-to>
+      <responds-to command="stop"><cocoa method="performBrowserAction:"/></responds-to>
+      <responds-to command="close"><cocoa method="performBrowserAction:"/></responds-to>
+    </class>
+  </suite>
+</dictionary>

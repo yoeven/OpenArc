@@ -1,0 +1,55 @@
+{
+  "manifest_version": 3,
+  "name": "OpenArc conformance (few permissions)",
+  "description": "Holds one permission and lists the rest as optional: which chrome.* namespaces each context has before and after they are granted.",
+  "version": "1.0",
+  "background": {
+    "service_worker": "min-sw.js"
+  },
+  "action": {
+    "default_title": "few permissions"
+  },
+  "options_page": "page.html",
+  "permissions": [
+    "storage"
+  ],
+  "optional_permissions": [
+    "alarms",
+    "idle",
+    "system.cpu",
+    "bookmarks",
+    "clipboardRead",
+    "privacy"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "https://pathed.example/some/path"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1/*",
+        "https://scripted.example/app/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "content-main.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    }
+  ],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAunoW3UJenbwaujNPZV63ZJZCmFT1K9IG3TZ5FcXHnWloC/2r1hKkwq5+WFZPf+bvEiccwI/iWZFmRJxtvmuU0r+eLFB/1O0Q/GPRPvPUvlGRgptN6oyicVTnW1SDWbITbnX1gR3exohc9PC85HiSVC7vXVxqHa6IdWy73oQB9Fxgl89uenrvYmhJjy64LqNajQPln90hXJP+JMWg9X+elzw/JLOP9rTB0unHCVyviSvhAtJPkRMi7WG1zg8MB117FwwBq1CwDPiCDDA2vJxf+gyOBTKKalSofHaIZHDFOYydMzdjrQTLlnbpNXCw0ldO2NEG5SGDicQyxMFXLjop5QIDAQAB",
+  "default_locale": "de",
+  "optional_host_permissions": [
+    "https://optional.example/"
+  ]
+}

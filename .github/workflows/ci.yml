@@ -1,0 +1,111 @@
+name: macOS CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  clean-build:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: '12.15.0'
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Verify castLabs Electron and the universal native helper
+        run: |
+          node build/check-engine.cjs
+          lipo resources/native/openarc-windows.node -verify_arch arm64
+          lipo resources/native/openarc-windows.node -verify_arch x86_64
+      - name: Check distribution inputs and export source
+        run: |
+          pnpm check:privacy
+          node build/source.cjs
+      - name: Type-check main, preload and renderer
+        run: pnpm typecheck
+      - name: Build OpenArc
+        run: |
+          pnpm build
+          test -s out/main/index.js
+          test -s out/preload/shell.js
+          test -s out/preload/tab.js
+          test -s out/renderer/index.html
+      - name: Rebuild the exported source
+        if: github.event_name != 'pull_request'
+        run: |
+          tree=$(mktemp -d "$RUNNER_TEMP/openarc-source.XXXXXXXX")
+          tar -xzf release/OpenArc-*-source.tar.gz --strip-components=1 -C "$tree"
+          cd "$tree"
+          pnpm install --frozen-lockfile --offline
+          node build/check-engine.cjs
+          pnpm typecheck
+          pnpm build
+          node build/source.cjs
+          cmp release/OpenArc-*-source.tar.gz "$GITHUB_WORKSPACE"/release/OpenArc-*-source.tar.gz
+          diff -qr out "$GITHUB_WORKSPACE/out"
+      - name: Run basic checks and changed offline fixtures
+        if: github.event_name == 'pull_request'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          scripts=.agents/skills/openarc-browser-dev/scripts
+          export TMPDIR="$(/usr/bin/getconf DARWIN_USER_TEMP_DIR)"
+          cases=(test-isolation state-regression link-format)
+          # A PR checkout is a merge. Reuse previous results on subsequent pushes.
+          range=HEAD^1..HEAD
+          if [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            range="$BEFORE..HEAD^2"
+          fi
+          changed=$(git diff --name-only --diff-filter=ACMRT "$range")
+          offline=$(node "$scripts/check-browser.mjs" --list | awk '$1=="standalone" {$1="";print}')
+          while IFS= read -r file; do
+            case "$file" in
+              "$scripts"/soak-summary.mjs|"$scripts"/soak-summary.test.mjs) cases+=(soak-summary) ;;
+              "$scripts"/journey-log.mjs|"$scripts"/journey-log.test.mjs|"$scripts"/check-browser.mjs) cases+=(journey-log) ;;
+              "$scripts"/chrome-receiver.mjs|"$scripts"/push-sites.cjs|"$scripts"/web-push-delivery.cjs) cases+=(push-reference) ;;
+              src/main/chromiumPush*.ts|src/main/webPushSubscriptions.ts|"$scripts"/chromium-push-fixture.cjs) cases+=(chromium-push push-subscriptions) ;;
+              build/push-config.cjs) cases+=(release-policy push-deployment) ;;
+              src/main/updater.ts|build/release.cjs|build/standalone.cjs|build/publish-release.cjs|build/repository.cjs|electron-builder.yml|package.json|pnpm-lock.yaml)
+                cases+=(release-policy update-metadata updater-policy relaunch) ;;
+              "$scripts"/*.cjs)
+                name=$(basename "$file" .cjs)
+                if [[ " $offline " == *" $name "* ]]; then cases+=("$name"); fi ;;
+              src/main/profiles.ts|src/preload/permissionStates.ts|src/preload/embeddedStorage.ts) cases+=(permission-policy) ;;
+              src/main/clearOnExit.ts) cases+=(clear-on-exit) ;;
+              src/main/embeddedStorage.ts) cases+=(embedded-interaction) ;;
+              src/shared/cookiePatterns.ts) cases+=(cookie-patterns) ;;
+              src/main/extensionAccess.ts|src/main/extapi/scripting.ts|src/preload/scopedScripts.ts) cases+=(extension-site-access) ;;
+            esac
+          done <<< "$changed"
+          node "$scripts/check-browser.mjs" --strict --jobs=2 "${cases[@]}"
+      - name: Run all offline regressions
+        if: github.event_name != 'pull_request'
+        run: |
+          scripts=.agents/skills/openarc-browser-dev/scripts
+          export TMPDIR="$(/usr/bin/getconf DARWIN_USER_TEMP_DIR)"
+          node "$scripts/check-browser.mjs" --strict --jobs=2 standalone
+          node "$scripts/push-deployment.cjs" --startup
+      - name: Verify reproducible source and unchanged checkout
+        run: |
+          node build/source.cjs --check
+          git diff --quiet HEAD --

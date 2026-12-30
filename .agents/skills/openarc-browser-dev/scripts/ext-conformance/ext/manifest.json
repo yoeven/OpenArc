@@ -1,0 +1,166 @@
+{
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm+nUWP+zJkkMhz05kYz+hY06iUt/RPI+hay7nDNqNNW2oBH/1VCZIgA/cau4icDeuL6jRUE+ZdL5I7SPCsWFe6KutXN7ie4lR4Hka8vHO88DGTuPfU+Z7MbTgFWT1fBQ0k15TnSd+a/n5RZnuWHrLGstCugLNipFn6ozjeN6+/t9B8Y/EV7FUxrZSfcDxK5v7jx8MDxggdAQyOXuhdopTBk+cVnmwausmIDqI98z8yWw1QHB2+ARqPXv+1AURiLOO7oQnBV5/1g2Ao0YUE+oRnoTeSgTA9agLuB4pEwv5mudCAOfV8AdQdbAp2TfAjCR1XZaACKK9dJn8LkSeVbrOwIDAQAB",
+  "manifest_version": 3,
+  "name": "__MSG_name__",
+  "description": "Calls every Chrome extension API and reports what OpenArc answers.",
+  "version": "1.0",
+  "default_locale": "en",
+  "minimum_chrome_version": "120",
+  "background": {
+    "service_worker": "sw.js"
+  },
+  "action": {
+    "default_title": "Conformance",
+    "default_popup": "page.html?popup"
+  },
+  "options_ui": {
+    "page": "page.html?options",
+    "open_in_tab": true
+  },
+  "side_panel": {
+    "default_path": "page.html?panel"
+  },
+  "devtools_page": "page.html?devtools",
+  "omnibox": {
+    "keyword": "conf"
+  },
+  "commands": {
+    "conf-command": {
+      "suggested_key": {
+        "default": "Alt+Shift+9",
+        "mac": "Alt+Shift+9"
+      },
+      "description": "Conformance command"
+    },
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+8"
+      }
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "content-main.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "war.txt",
+        "frame.html",
+        "frame.js"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "static1",
+        "enabled": true,
+        "path": "rules.json"
+      }
+    ]
+  },
+  "externally_connectable": {
+    "matches": [
+      "http://127.0.0.1/*"
+    ]
+  },
+  "permissions": [
+    "accessibilityFeatures.modify",
+    "accessibilityFeatures.read",
+    "activeTab",
+    "alarms",
+    "background",
+    "bookmarks",
+    "browsingData",
+    "clipboardRead",
+    "clipboardWrite",
+    "contentSettings",
+    "contextMenus",
+    "cookies",
+    "debugger",
+    "declarativeContent",
+    "declarativeNetRequest",
+    "declarativeNetRequestFeedback",
+    "declarativeNetRequestWithHostAccess",
+    "desktopCapture",
+    "downloads",
+    "downloads.open",
+    "downloads.shelf",
+    "downloads.ui",
+    "enterprise.hardwarePlatform",
+    "favicon",
+    "fontSettings",
+    "gcm",
+    "geolocation",
+    "history",
+    "identity",
+    "idle",
+    "management",
+    "nativeMessaging",
+    "notifications",
+    "offscreen",
+    "pageCapture",
+    "power",
+    "printerProvider",
+    "privacy",
+    "proxy",
+    "publicSuffix",
+    "readingList",
+    "scripting",
+    "search",
+    "sessions",
+    "sidePanel",
+    "storage",
+    "system.cpu",
+    "system.display",
+    "system.memory",
+    "system.storage",
+    "tabCapture",
+    "tabGroups",
+    "tabs",
+    "topSites",
+    "tts",
+    "ttsEngine",
+    "unlimitedStorage",
+    "userScripts",
+    "webAuthenticationProxy",
+    "webNavigation",
+    "webRequest",
+    "webRequestAuthProvider",
+    "webRequestBlocking"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "optional_host_permissions": [],
+  "icons": {
+    "16": "icon.png",
+    "48": "icon.png",
+    "128": "icon.png"
+  }
+}

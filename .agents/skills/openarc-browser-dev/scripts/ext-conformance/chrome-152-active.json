@@ -1,0 +1,555 @@
+{
+ "before": {
+  "clicks": [
+   0,
+   0
+  ],
+  "tab": {
+   "ok": {
+    "url": null,
+    "title": null
+   }
+  },
+  "queried": [],
+  "updates": {
+   "withUrl": false,
+   "withTabUrl": false
+  },
+  "exec": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "execAll": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "execFile": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "execMain": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "execWorker": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "execOther": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "css": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "cssAll": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "cssOff": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "capture": {
+   "error": "Either the '<all_urls>' or 'activeTab' permission is required."
+  },
+  "all": {
+   "origins": [
+    "http://127.0.0.1/*"
+   ],
+   "permissions": [
+    "activeTab",
+    "scripting"
+   ]
+  },
+  "contains": false
+ },
+ "clicked": {
+  "clicks": [
+   1,
+   1
+  ],
+  "tab": {
+   "ok": {
+    "url": "http://127.0.0.1:9479/",
+    "title": "conf root"
+   }
+  },
+  "queried": [
+   "http://127.0.0.1:9479/"
+  ],
+  "updates": {
+   "withUrl": false,
+   "withTabUrl": false
+  },
+  "exec": {
+   "ok": [
+    "http://127.0.0.1:9479/"
+   ]
+  },
+  "execAll": {
+   "ok": [
+    "about:blank",
+    "http://127.0.0.1:9479/",
+    "http://127.0.0.1:9479/frame"
+   ]
+  },
+  "execFile": {
+   "ok": [
+    "/"
+   ]
+  },
+  "execMain": {
+   "ok": [
+    "http://127.0.0.1:9479/"
+   ]
+  },
+  "execWorker": {
+   "ok": "http://127.0.0.1:9479/"
+  },
+  "execOther": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "css": {
+   "ok": null
+  },
+  "cssAll": {
+   "ok": null
+  },
+  "cssOff": {
+   "ok": null
+  },
+  "capture": {
+   "ok": "data:image/jpeg;base64"
+  },
+  "all": {
+   "origins": [
+    "http://127.0.0.1/*"
+   ],
+   "permissions": [
+    "activeTab",
+    "scripting"
+   ]
+  },
+  "contains": false
+ },
+ "sameSite": {
+  "clicks": [
+   1,
+   1
+  ],
+  "tab": {
+   "ok": {
+    "url": "http://127.0.0.1:9479/plain?same",
+    "title": "conf plain"
+   }
+  },
+  "queried": [
+   "http://127.0.0.1:9479/plain?same"
+  ],
+  "updates": {
+   "withUrl": true,
+   "withTabUrl": true
+  },
+  "exec": {
+   "ok": [
+    "http://127.0.0.1:9479/plain?same"
+   ]
+  },
+  "execAll": {
+   "ok": [
+    "http://127.0.0.1:9479/plain?same"
+   ]
+  },
+  "execFile": {
+   "ok": [
+    "/plain?same"
+   ]
+  },
+  "execMain": {
+   "ok": [
+    "http://127.0.0.1:9479/plain?same"
+   ]
+  },
+  "execWorker": {
+   "ok": "http://127.0.0.1:9479/plain?same"
+  },
+  "execOther": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "css": {
+   "ok": null
+  },
+  "cssAll": {
+   "ok": null
+  },
+  "cssOff": {
+   "ok": null
+  },
+  "capture": {
+   "ok": "data:image/jpeg;base64"
+  },
+  "all": {
+   "origins": [
+    "http://127.0.0.1/*"
+   ],
+   "permissions": [
+    "activeTab",
+    "scripting"
+   ]
+  },
+  "contains": false
+ },
+ "otherSite": {
+  "clicks": [
+   1,
+   1
+  ],
+  "tab": {
+   "ok": {
+    "url": null,
+    "title": null
+   }
+  },
+  "queried": [],
+  "updates": {
+   "withUrl": true,
+   "withTabUrl": true
+  },
+  "exec": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "execAll": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "execFile": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "execMain": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "execWorker": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "execOther": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "css": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "cssAll": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "cssOff": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "capture": {
+   "error": "Either the '<all_urls>' or 'activeTab' permission is required."
+  },
+  "all": {
+   "origins": [
+    "http://127.0.0.1/*"
+   ],
+   "permissions": [
+    "activeTab",
+    "scripting"
+   ]
+  },
+  "contains": false
+ },
+ "back": {
+  "clicks": [
+   1,
+   1
+  ],
+  "tab": {
+   "ok": {
+    "url": null,
+    "title": null
+   }
+  },
+  "queried": [],
+  "updates": {
+   "withUrl": false,
+   "withTabUrl": false
+  },
+  "exec": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "execAll": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "execFile": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "execMain": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "execWorker": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "execOther": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "css": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "cssAll": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "cssOff": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "capture": {
+   "error": "Either the '<all_urls>' or 'activeTab' permission is required."
+  },
+  "all": {
+   "origins": [
+    "http://127.0.0.1/*"
+   ],
+   "permissions": [
+    "activeTab",
+    "scripting"
+   ]
+  },
+  "contains": false
+ },
+ "clickedAgain": {
+  "clicks": [
+   2,
+   2
+  ],
+  "tab": {
+   "ok": {
+    "url": "http://127.0.0.1:9479/plain?back",
+    "title": "conf plain"
+   }
+  },
+  "queried": [
+   "http://127.0.0.1:9479/plain?back"
+  ],
+  "updates": {
+   "withUrl": false,
+   "withTabUrl": false
+  },
+  "exec": {
+   "ok": [
+    "http://127.0.0.1:9479/plain?back"
+   ]
+  },
+  "execAll": {
+   "ok": [
+    "http://127.0.0.1:9479/plain?back"
+   ]
+  },
+  "execFile": {
+   "ok": [
+    "/plain?back"
+   ]
+  },
+  "execMain": {
+   "ok": [
+    "http://127.0.0.1:9479/plain?back"
+   ]
+  },
+  "execWorker": {
+   "ok": "http://127.0.0.1:9479/plain?back"
+  },
+  "execOther": {
+   "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+  },
+  "css": {
+   "ok": null
+  },
+  "cssAll": {
+   "ok": null
+  },
+  "cssOff": {
+   "ok": null
+  },
+  "all": {
+   "origins": [
+    "http://127.0.0.1/*"
+   ],
+   "permissions": [
+    "activeTab",
+    "scripting"
+   ]
+  },
+  "contains": false
+ },
+ "requestsNotGrantable": {
+  "add": {
+   "error": "Extension cannot add a host access request for a host it already has access to."
+  },
+  "again": {
+   "error": "Extension cannot add a host access request for a host it already has access to."
+  },
+  "early": {
+   "error": "Extension cannot remove a host access request that doesn't exist."
+  },
+  "remove": {
+   "error": "Extension cannot remove a host access request that doesn't exist."
+  },
+  "gone": {
+   "error": "Extension cannot remove a host access request that doesn't exist."
+  }
+ },
+ "host": {
+  "before": {
+   "clicks": [
+    2,
+    2
+   ],
+   "tab": {
+    "ok": {
+     "url": null,
+     "title": null
+    }
+   },
+   "queried": [],
+   "updates": {
+    "withUrl": true,
+    "withTabUrl": true
+   },
+   "exec": {
+    "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+   },
+   "execAll": {
+    "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+   },
+   "execFile": {
+    "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+   },
+   "execMain": {
+    "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+   },
+   "execWorker": {
+    "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+   },
+   "execOther": {
+    "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+   },
+   "css": {
+    "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+   },
+   "cssAll": {
+    "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+   },
+   "cssOff": {
+    "error": "Cannot access contents of the page. Extension manifest must request permission to access the respective host."
+   },
+   "all": {
+    "origins": [
+     "http://127.0.0.1/*"
+    ],
+    "permissions": [
+     "activeTab",
+     "scripting"
+    ]
+   },
+   "contains": false
+  },
+  "requests": {
+   "add": {},
+   "again": {
+    "error": "Extension cannot add a host access request due to rate limiting."
+   },
+   "early": {
+    "error": "Extension cannot remove a host access request due to rate limiting."
+   },
+   "remove": {},
+   "gone": {
+    "error": "Extension cannot remove a host access request that doesn't exist."
+   }
+  }
+ },
+ "storage": {
+  "before": {
+   "sees": {
+    "storage": "undefined",
+    "keys": [
+     "csi",
+     "dom",
+     "extension",
+     "i18n",
+     "loadTimes",
+     "runtime",
+     "scripting"
+    ]
+   },
+   "use": {
+    "error": "Cannot read properties of undefined (reading 'local')"
+   }
+  },
+  "grant": {
+   "ok": true
+  },
+  "grantedRunning": {
+   "sees": {
+    "storage": "object",
+    "keys": [
+     "csi",
+     "dom",
+     "extension",
+     "i18n",
+     "loadTimes",
+     "runtime",
+     "scripting",
+     "storage"
+    ]
+   },
+   "use": {
+    "ok": 7
+   }
+  },
+  "grantedNew": {
+   "sees": {
+    "storage": "object",
+    "keys": [
+     "csi",
+     "dom",
+     "extension",
+     "i18n",
+     "loadTimes",
+     "runtime",
+     "scripting",
+     "storage"
+    ]
+   },
+   "use": {
+    "ok": 7
+   }
+  },
+  "remove": {
+   "ok": true
+  },
+  "removedRunning": {
+   "sees": {
+    "storage": "object",
+    "keys": [
+     "csi",
+     "dom",
+     "extension",
+     "i18n",
+     "loadTimes",
+     "runtime",
+     "scripting",
+     "storage"
+    ]
+   },
+   "use": {
+    "error": "'storage.set' is not available in this context."
+   }
+  },
+  "removedNew": {
+   "sees": {
+    "storage": "undefined",
+    "keys": [
+     "csi",
+     "dom",
+     "extension",
+     "i18n",
+     "loadTimes",
+     "runtime",
+     "scripting"
+    ]
+   },
+   "use": {
+    "error": "Cannot read properties of undefined (reading 'local')"
+   }
+  }
+ }
+}

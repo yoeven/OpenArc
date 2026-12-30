@@ -1,0 +1,3 @@
+body { width: 240px; min-height: 120px; font: 13px system-ui; }
+#msg::after { content: '__MSG_name__'; }
+#msg { --ext-id: '__MSG_@@extension_id__'; }

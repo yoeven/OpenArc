@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "OpenArc conformance (activeTab)",
+  "description": "Asks for activeTab only, with a site and storage as optional: what it may do in a tab before and after its button is used there.",
+  "version": "1.0",
+  "background": {
+    "service_worker": "active-sw.js"
+  },
+  "action": {
+    "default_title": "activeTab"
+  },
+  "options_page": "page.html",
+  "permissions": [
+    "activeTab",
+    "scripting"
+  ],
+  "optional_permissions": [
+    "storage"
+  ],
+  "optional_host_permissions": [
+    "http://localhost/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxfqQpV5NP9+ulDrThNuG/2jLXO9TwYKK9YXa9RH+JGyNGwekDc2PtaU+fpISh7OD0Y8afeKhA6K7dsAeOZBdQdP5uyK8m7Jg5iwqlhXjcUGzXuG79TqOq4/Gq7tGoEJaThXsBkMK8OALMrUU/JHe7ds2oMZvvGc5es6fdtMyViu5RRyxbClL9M759E/l3dbtv1b5e/00jTkHqxam6hIp1kkS+g/zcPEGJzUdVQ5Tx85i4KL/bLFsQagPu4bsF8G62nJby4rKrTjd/xjQ4NOaMKxFJsVXwM05MgIShbeVQjhFhDB/aXK7kOIIwpaykUTqrAZzzgeq1HU4g0gDri+G7wIDAQAB"
+}

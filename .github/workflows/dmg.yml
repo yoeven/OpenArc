@@ -1,0 +1,78 @@
+name: Verify macOS downloads
+
+on:
+  workflow_dispatch:
+    inputs:
+      google_push:
+        description: Include the standalone Google Web Push receiver (enabled by default)
+        type: boolean
+        default: true
+  push:
+    branches: ['release/**', 'codex/production-arcmod']
+
+permissions:
+  contents: read
+
+env:
+  OPENARC_RELEASE_REPOSITORY: ${{ github.repository }}
+  OPENARC_DMG_PUSH: ${{ ((github.event_name == 'workflow_dispatch' && inputs.google_push == false) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[no-push]'))) && '0' || '1' }}
+  OPENARC_PUSH_PROVIDER: ${{ ((github.event_name == 'workflow_dispatch' && inputs.google_push == false) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[no-push]'))) && 'none' || 'google' }}
+
+jobs:
+  images:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[verify-dmg]')
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: '12.15.0'
+      - run: pnpm install --frozen-lockfile
+      - name: Build and verify both ad-hoc images
+        run: |
+          pnpm dmg:beta
+          mv release/beta-*/downloads release/downloads
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OpenArc-downloads
+          path: release/downloads/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  install:
+    needs: images
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            arch: arm64
+          - runner: macos-26-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: OpenArc-downloads
+          path: release/downloads
+      - name: Check the native copy, first run, restore and file handling
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          export TMPDIR="$(/usr/bin/getconf DARWIN_USER_TEMP_DIR)"
+          bash .agents/skills/openarc-browser-dev/scripts/verify-dmg.sh release/downloads

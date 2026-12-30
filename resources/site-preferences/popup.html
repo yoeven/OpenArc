@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>OpenArc Site Appearance</title>
+    <link rel="stylesheet" href="popup.css">
+    <script defer src="appearance.js"></script>
+    <script defer src="popup.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Site appearance</h1>
+      <p id="site" dir="ltr"></p>
+      <form>
+        <p>Saved display settings are always included.</p>
+        <fieldset id="choices" aria-label="Additional display settings" disabled>
+          <label>
+            <input type="checkbox" id="session" checked>
+            <span>This tab only <small>Apply temporary settings to one OpenArc tab.</small></span>
+          </label>
+          <label>
+            <input type="checkbox" id="databases" checked>
+            <span>Supported site databases <small>Include only known display preferences.</small></span>
+          </label>
+          <label>
+            <input type="checkbox" id="themeCookie">
+            <span>Site theme cookie <small id="themeExplanation">Copy only dark, light or system as a new theme preference.</small></span>
+          </label>
+        </fieldset>
+        <p id="privacy">Login data and other cookies stay behind.</p>
+        <p id="status" role="status" aria-atomic="true">Checking this tab…</p>
+        <button type="button" id="export" aria-describedby="site privacy status" disabled>Download JSON</button>
+      </form>
+    </main>
+  </body>
+</html>

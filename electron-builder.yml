@@ -1,0 +1,111 @@
+appId: com.openarc.browser
+productName: OpenArc
+copyright: Copyright © 2026 OpenArc contributors
+directories:
+  output: release
+  buildResources: build
+# castLabs Electron (Electron + Widevine DRM). Keep the version in sync with the electron devDependency.
+electronDownload:
+  mirror: https://github.com/castlabs/electron-releases/releases/download/
+  version: 45.5.0+wvcus
+# The afterPack hook applies the security fuses before VMP signing. Builder's
+# built-in electronFuses stage runs later and would invalidate that signature.
+afterPack: build/vmp-sign.cjs
+afterSign: build/vmp-verify.cjs
+# Chromium's UI strings (form validation, pickers) in English only: the other ~220 locales add about 50 MB.
+electronLanguages: [en]
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+# The extension libraries' preload scripts, copied next to the main bundle by electron.vite.config.ts.
+asarUnpack:
+  - out/main/*.preload.js
+# The native window helper for the picture-in-picture pop-out (scripts/build-native.sh).
+extraResources:
+  - from: resources/site-preferences
+    to: site-preferences
+    filter:
+      - manifest.json
+      - popup.html
+      - popup.css
+      - popup.js
+      - appearance.json
+      - appearance.js
+  - from: build/icon.png
+    to: icon.png
+  - from: resources/OpenArc.sdef
+    to: OpenArc.sdef
+  - from: resources/native/openarc-windows.node
+    to: native/openarc-windows.node
+protocols:
+  - name: Web site URL
+    role: Viewer
+    schemes: [http, https]
+fileAssociations:
+  - ext: [html, htm, xhtml, shtml]
+    name: HTML Document
+    role: Viewer
+  - ext: [svg]
+    name: SVG Document
+    role: Viewer
+  - ext: [pdf]
+    name: PDF Document
+    role: Viewer
+  - ext: [mhtml, mht]
+    name: Web Archive
+    role: Viewer
+    rank: Alternate
+  - ext: [png, jpg, jpeg, gif, webp, avif, bmp, ico]
+    name: Image
+    role: Viewer
+    rank: Alternate
+  - ext: [txt, text, md, markdown, json, xml, css, js, mjs]
+    name: Text Document
+    role: Viewer
+    rank: Alternate
+  - ext: [webm, mp4, m4v, wav, mp3, m4a, flac, ogg, oga, ogv, opus]
+    name: Media
+    role: Viewer
+    rank: Alternate
+mac:
+  category: public.app-category.productivity
+  icon: build/icon.icns
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  sign: build/mac-sign.cjs
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  extendInfo:
+    NSAppleScriptEnabled: true
+    OSAScriptingDefinition: OpenArc.sdef
+    NSCameraUsageDescription: Websites you visit can ask to use your camera.
+    NSMicrophoneUsageDescription: Websites you visit can ask to use your microphone.
+    NSAudioCaptureUsageDescription: Websites you visit can ask to share system audio when you share your screen.
+    NSLocalNetworkUsageDescription: Websites you allow can connect to devices on your local network.
+    NSLocationUsageDescription: Websites you visit can ask for your location.
+    NSLocationWhenInUseUsageDescription: Websites you visit can ask for your location.
+    NSBluetoothAlwaysUsageDescription: Websites you visit can ask to connect to Bluetooth devices.
+    LSApplicationCategoryType: public.app-category.productivity
+dmg:
+  # LZFSE: smaller and faster to open than the default zlib image.
+  format: ULFO
+  title: OpenArc ${version}
+  icon: build/icon.icns
+  contents:
+    - x: 150
+      y: 200
+    - x: 450
+      y: 200
+      type: link
+      path: /Applications
+# Local signing follows Builder's identity selection. Candidate and public builds
+# require the configured team's Developer ID Application signature and notarization.
+# See docs/distribution.md for Apple ID, API key and Keychain profile options.
+# Only build/release.cjs supplies the update feed. Builder never publishes.
+publish: null

@@ -1,0 +1,1321 @@
+{
+ "surface": {
+  "accessibilityFeatures": {
+   "present": true,
+   "total": 16,
+   "missing": [
+    ".spokenFeedback",
+    ".largeCursor",
+    ".stickyKeys",
+    ".highContrast",
+    ".screenMagnifier",
+    ".autoclick",
+    ".virtualKeyboard",
+    ".caretHighlight",
+    ".cursorHighlight",
+    ".cursorColor",
+    ".dockedMagnifier",
+    ".focusHighlight",
+    ".selectToSpeak",
+    ".switchAccess",
+    ".dictation"
+   ]
+  },
+  "action": {
+   "present": true,
+   "total": 18,
+   "missing": []
+  },
+  "alarms": {
+   "present": true,
+   "total": 6,
+   "missing": []
+  },
+  "bookmarks": {
+   "present": true,
+   "total": 21,
+   "missing": []
+  },
+  "browsingData": {
+   "present": true,
+   "total": 16,
+   "missing": []
+  },
+  "commands": {
+   "present": true,
+   "total": 2,
+   "missing": []
+  },
+  "contentSettings": {
+   "present": true,
+   "total": 15,
+   "missing": []
+  },
+  "contextMenus": {
+   "present": true,
+   "total": 6,
+   "missing": []
+  },
+  "cookies": {
+   "present": true,
+   "total": 7,
+   "missing": []
+  },
+  "debugger": {
+   "present": true,
+   "total": 6,
+   "missing": []
+  },
+  "declarativeContent": {
+   "present": true,
+   "total": 1,
+   "missing": [
+    "onPageChanged"
+   ]
+  },
+  "declarativeNetRequest": {
+   "present": true,
+   "total": 26,
+   "missing": []
+  },
+  "desktopCapture": {
+   "present": true,
+   "total": 2,
+   "missing": []
+  },
+  "dom": {
+   "present": true,
+   "total": 1,
+   "missing": []
+  },
+  "downloads": {
+   "present": true,
+   "total": 18,
+   "missing": []
+  },
+  "enterprise.hardwarePlatform": {
+   "present": false,
+   "total": 1
+  },
+  "extension": {
+   "present": true,
+   "total": 6,
+   "missing": [
+    "getViews()",
+    "getBackgroundPage()"
+   ]
+  },
+  "fontSettings": {
+   "present": true,
+   "total": 17,
+   "missing": []
+  },
+  "gcm": {
+   "present": true,
+   "total": 7,
+   "missing": []
+  },
+  "history": {
+   "present": true,
+   "total": 8,
+   "missing": []
+  },
+  "i18n": {
+   "present": true,
+   "total": 4,
+   "missing": []
+  },
+  "identity": {
+   "present": true,
+   "total": 8,
+   "missing": []
+  },
+  "idle": {
+   "present": true,
+   "total": 4,
+   "missing": [
+    "getAutoLockDelay()"
+   ]
+  },
+  "instanceID": {
+   "present": true,
+   "total": 6,
+   "missing": []
+  },
+  "management": {
+   "present": true,
+   "total": 17,
+   "missing": [
+    "installReplacementWebApp()"
+   ]
+  },
+  "notifications": {
+   "present": true,
+   "total": 10,
+   "missing": []
+  },
+  "offscreen": {
+   "present": true,
+   "total": 3,
+   "missing": []
+  },
+  "omnibox": {
+   "present": true,
+   "total": 6,
+   "missing": []
+  },
+  "pageCapture": {
+   "present": true,
+   "total": 1,
+   "missing": []
+  },
+  "permissions": {
+   "present": true,
+   "total": 8,
+   "missing": []
+  },
+  "power": {
+   "present": true,
+   "total": 3,
+   "missing": [
+    "reportActivity()"
+   ]
+  },
+  "printerProvider": {
+   "present": true,
+   "total": 4,
+   "missing": []
+  },
+  "privacy": {
+   "present": true,
+   "total": 3,
+   "missing": []
+  },
+  "proxy": {
+   "present": true,
+   "total": 2,
+   "missing": []
+  },
+  "publicSuffix": {
+   "present": false,
+   "total": 3
+  },
+  "readingList": {
+   "present": true,
+   "total": 7,
+   "missing": []
+  },
+  "runtime": {
+   "present": true,
+   "total": 35,
+   "missing": [
+    "getBackgroundPage()*",
+    "getPackageDirectoryEntry()",
+    "onEnabled",
+    "onExtensionLoaded",
+    ".lastError"
+   ]
+  },
+  "scripting": {
+   "present": true,
+   "total": 7,
+   "missing": []
+  },
+  "search": {
+   "present": true,
+   "total": 1,
+   "missing": []
+  },
+  "sessions": {
+   "present": true,
+   "total": 5,
+   "missing": []
+  },
+  "sidePanel": {
+   "present": true,
+   "total": 9,
+   "missing": []
+  },
+  "storage": {
+   "present": true,
+   "total": 5,
+   "missing": []
+  },
+  "system.cpu": {
+   "present": true,
+   "total": 1,
+   "missing": []
+  },
+  "system.display": {
+   "present": true,
+   "total": 15,
+   "missing": []
+  },
+  "system.memory": {
+   "present": true,
+   "total": 1,
+   "missing": []
+  },
+  "system.storage": {
+   "present": true,
+   "total": 5,
+   "missing": []
+  },
+  "tabCapture": {
+   "present": true,
+   "total": 4,
+   "missing": [
+    "capture()"
+   ]
+  },
+  "tabGroups": {
+   "present": true,
+   "total": 9,
+   "missing": []
+  },
+  "tabs": {
+   "present": true,
+   "total": 39,
+   "missing": [
+    "createSplit()",
+    "unsplit()"
+   ]
+  },
+  "topSites": {
+   "present": true,
+   "total": 1,
+   "missing": []
+  },
+  "tts": {
+   "present": true,
+   "total": 7,
+   "missing": []
+  },
+  "ttsEngine": {
+   "present": true,
+   "total": 10,
+   "missing": []
+  },
+  "userScripts": {
+   "present": true,
+   "total": 8,
+   "missing": []
+  },
+  "webAuthenticationProxy": {
+   "present": true,
+   "total": 10,
+   "missing": []
+  },
+  "webNavigation": {
+   "present": true,
+   "total": 11,
+   "missing": []
+  },
+  "webRequest": {
+   "present": true,
+   "total": 12,
+   "missing": []
+  },
+  "windows": {
+   "present": true,
+   "total": 13,
+   "missing": []
+  }
+ },
+ "pageSurface": {
+  "accessibilityFeatures": {
+   "present": true,
+   "total": 16,
+   "missing": [
+    ".spokenFeedback",
+    ".largeCursor",
+    ".stickyKeys",
+    ".highContrast",
+    ".screenMagnifier",
+    ".autoclick",
+    ".virtualKeyboard",
+    ".caretHighlight",
+    ".cursorHighlight",
+    ".cursorColor",
+    ".dockedMagnifier",
+    ".focusHighlight",
+    ".selectToSpeak",
+    ".switchAccess",
+    ".dictation"
+   ]
+  },
+  "action": {
+   "present": true,
+   "total": 18,
+   "missing": []
+  },
+  "alarms": {
+   "present": true,
+   "total": 6,
+   "missing": []
+  },
+  "bookmarks": {
+   "present": true,
+   "total": 21,
+   "missing": []
+  },
+  "browsingData": {
+   "present": true,
+   "total": 16,
+   "missing": []
+  },
+  "commands": {
+   "present": true,
+   "total": 2,
+   "missing": []
+  },
+  "contentSettings": {
+   "present": true,
+   "total": 15,
+   "missing": []
+  },
+  "contextMenus": {
+   "present": true,
+   "total": 6,
+   "missing": []
+  },
+  "cookies": {
+   "present": true,
+   "total": 7,
+   "missing": []
+  },
+  "debugger": {
+   "present": true,
+   "total": 6,
+   "missing": []
+  },
+  "declarativeContent": {
+   "present": true,
+   "total": 1,
+   "missing": [
+    "onPageChanged"
+   ]
+  },
+  "declarativeNetRequest": {
+   "present": true,
+   "total": 26,
+   "missing": []
+  },
+  "desktopCapture": {
+   "present": true,
+   "total": 2,
+   "missing": []
+  },
+  "dom": {
+   "present": true,
+   "total": 1,
+   "missing": []
+  },
+  "downloads": {
+   "present": true,
+   "total": 18,
+   "missing": []
+  },
+  "enterprise.hardwarePlatform": {
+   "present": false,
+   "total": 1
+  },
+  "extension": {
+   "present": true,
+   "total": 6,
+   "missing": []
+  },
+  "fontSettings": {
+   "present": true,
+   "total": 17,
+   "missing": []
+  },
+  "gcm": {
+   "present": true,
+   "total": 7,
+   "missing": []
+  },
+  "history": {
+   "present": true,
+   "total": 8,
+   "missing": []
+  },
+  "i18n": {
+   "present": true,
+   "total": 4,
+   "missing": []
+  },
+  "identity": {
+   "present": true,
+   "total": 8,
+   "missing": []
+  },
+  "idle": {
+   "present": true,
+   "total": 4,
+   "missing": [
+    "getAutoLockDelay()"
+   ]
+  },
+  "instanceID": {
+   "present": true,
+   "total": 6,
+   "missing": []
+  },
+  "management": {
+   "present": true,
+   "total": 17,
+   "missing": [
+    "installReplacementWebApp()"
+   ]
+  },
+  "notifications": {
+   "present": true,
+   "total": 10,
+   "missing": []
+  },
+  "offscreen": {
+   "present": true,
+   "total": 3,
+   "missing": []
+  },
+  "omnibox": {
+   "present": true,
+   "total": 6,
+   "missing": []
+  },
+  "pageCapture": {
+   "present": true,
+   "total": 1,
+   "missing": []
+  },
+  "permissions": {
+   "present": true,
+   "total": 8,
+   "missing": []
+  },
+  "power": {
+   "present": true,
+   "total": 3,
+   "missing": [
+    "reportActivity()"
+   ]
+  },
+  "printerProvider": {
+   "present": true,
+   "total": 4,
+   "missing": []
+  },
+  "privacy": {
+   "present": true,
+   "total": 3,
+   "missing": []
+  },
+  "proxy": {
+   "present": true,
+   "total": 2,
+   "missing": []
+  },
+  "publicSuffix": {
+   "present": false,
+   "total": 3
+  },
+  "readingList": {
+   "present": true,
+   "total": 7,
+   "missing": []
+  },
+  "runtime": {
+   "present": true,
+   "total": 35,
+   "missing": [
+    "onEnabled",
+    "onExtensionLoaded",
+    ".lastError"
+   ]
+  },
+  "scripting": {
+   "present": true,
+   "total": 7,
+   "missing": []
+  },
+  "search": {
+   "present": true,
+   "total": 1,
+   "missing": []
+  },
+  "sessions": {
+   "present": true,
+   "total": 5,
+   "missing": []
+  },
+  "sidePanel": {
+   "present": true,
+   "total": 9,
+   "missing": []
+  },
+  "storage": {
+   "present": true,
+   "total": 5,
+   "missing": []
+  },
+  "system.cpu": {
+   "present": true,
+   "total": 1,
+   "missing": []
+  },
+  "system.display": {
+   "present": true,
+   "total": 15,
+   "missing": []
+  },
+  "system.memory": {
+   "present": true,
+   "total": 1,
+   "missing": []
+  },
+  "system.storage": {
+   "present": true,
+   "total": 5,
+   "missing": []
+  },
+  "tabCapture": {
+   "present": true,
+   "total": 4,
+   "missing": []
+  },
+  "tabGroups": {
+   "present": true,
+   "total": 9,
+   "missing": []
+  },
+  "tabs": {
+   "present": true,
+   "total": 39,
+   "missing": [
+    "createSplit()",
+    "unsplit()"
+   ]
+  },
+  "topSites": {
+   "present": true,
+   "total": 1,
+   "missing": []
+  },
+  "tts": {
+   "present": true,
+   "total": 7,
+   "missing": []
+  },
+  "ttsEngine": {
+   "present": true,
+   "total": 10,
+   "missing": []
+  },
+  "userScripts": {
+   "present": true,
+   "total": 8,
+   "missing": []
+  },
+  "webAuthenticationProxy": {
+   "present": true,
+   "total": 10,
+   "missing": []
+  },
+  "webNavigation": {
+   "present": true,
+   "total": 11,
+   "missing": []
+  },
+  "webRequest": {
+   "present": true,
+   "total": 12,
+   "missing": []
+  },
+  "windows": {
+   "present": true,
+   "total": 13,
+   "missing": []
+  }
+ },
+ "tests": {
+  "runtime.id+getURL+getManifest": {
+   "ok": true,
+   "ms": 0
+  },
+  "runtime.getPlatformInfo": {
+   "ok": true,
+   "detail": "{\"arch\":\"arm64\",\"os\":\"mac\"}",
+   "ms": 0
+  },
+  "runtime.lastError in callback": {
+   "ok": true,
+   "ms": 0
+  },
+  "promise rejects on error": {
+   "ok": true,
+   "detail": "\"No tab with id: 99999999.\"",
+   "ms": 0
+  },
+  "bad arguments throw synchronously": {
+   "ok": true,
+   "ms": 0
+  },
+  "runtime.sendMessage no receiver rejects": {
+   "ok": true,
+   "detail": "\"Could not establish connection. Receiving end does not exist.\"",
+   "ms": 0
+  },
+  "runtime.sendMessage page→worker": {
+   "ok": true,
+   "ms": 103
+  },
+  "runtime.sendMessage async response (return true)": {
+   "ok": true,
+   "ms": 160
+  },
+  "runtime.sendMessage callback form": {
+   "ok": true,
+   "ms": 98
+  },
+  "runtime.connect port round trip": {
+   "ok": true,
+   "ms": 93
+  },
+  "runtime.connect onDisconnect when the other end closes": {
+   "ok": true,
+   "ms": 96
+  },
+  "runtime.onMessage: worker→page with response": {
+   "ok": true,
+   "ms": 100
+  },
+  "runtime.getContexts": {
+   "ok": true,
+   "ms": 89
+  },
+  "runtime.onInstalled fired": {
+   "ok": true,
+   "detail": "{\"reason\":\"install\"}",
+   "ms": 0
+  },
+  "runtime.setUninstallURL": {
+   "ok": true,
+   "ms": 0
+  },
+  "runtime.openOptionsPage": {
+   "ok": true,
+   "detail": "\"chrome-extension://ejidapkgigbacobnbihiaegifkojmedb/page.html?options\"",
+   "ms": 91
+  },
+  "runtime.requestUpdateCheck": {
+   "ok": true,
+   "detail": "{\"status\":\"no_update\",\"version\":\"\"}",
+   "ms": 1
+  },
+  "runtime.connectNative unknown host": {
+   "ok": true,
+   "ms": 0
+  },
+  "runtime.sendNativeMessage unknown host": {
+   "ok": true,
+   "detail": "\"Specified native messaging host not found.\"",
+   "ms": 0
+  },
+  "runtime.getBackgroundPage (MV3 worker: none)": {
+   "ok": true,
+   "detail": "\"You do not have a background page.\"",
+   "ms": 102
+  },
+  "runtime.onMessageExternal from a matching web page": {
+   "ok": true,
+   "detail": "\"external:{\\\"external\\\":{\\\"ext\\\":1},\\\"from\\\":\\\"http://127.0.0.1:9479/external?id=ejidapkgigbacobnbihiaegifkojmedb\\\"}\"",
+   "ms": 102
+  },
+  "runtime events exist and can be listened to": {
+   "ok": true,
+   "ms": 0
+  },
+  "i18n.getMessage": {
+   "ok": true,
+   "ms": 0
+  },
+  "i18n.getUILanguage+getAcceptLanguages": {
+   "ok": true,
+   "detail": "[\"en-US\",\"en\"]",
+   "ms": 0
+  },
+  "i18n.detectLanguage": {
+   "ok": true,
+   "ms": 0
+  },
+  "i18n __MSG_ in CSS files": {
+   "ok": true,
+   "ms": 101
+  },
+  "storage.local set/get/remove/clear": {
+   "ok": true,
+   "ms": 9
+  },
+  "storage.local.onChanged + storage.onChanged": {
+   "ok": true,
+   "ms": 3
+  },
+  "storage.session set/get/remove/clear": {
+   "ok": true,
+   "ms": 1
+  },
+  "storage.session.onChanged + storage.onChanged": {
+   "ok": true,
+   "ms": 0
+  },
+  "storage.sync set/get/remove/clear": {
+   "ok": true,
+   "ms": 9
+  },
+  "storage.sync.onChanged + storage.onChanged": {
+   "ok": true,
+   "ms": 3
+  },
+  "storage quotas and constants": {
+   "ok": true,
+   "ms": 0
+  },
+  "storage.managed": {
+   "ok": true,
+   "detail": "{}",
+   "ms": 3
+  },
+  "storage.session visible to pages, setAccessLevel": {
+   "ok": true,
+   "ms": 101
+  },
+  "storage from a content script": {
+   "ok": true,
+   "ms": 101
+  },
+  "extension.*": {
+   "ok": true,
+   "ms": 102
+  },
+  "alarms create/get/getAll/clear": {
+   "ok": true,
+   "ms": 1
+  },
+  "alarms.onAlarm fires": {
+   "ok": true,
+   "ms": 304
+  },
+  "permissions.getAll+contains": {
+   "ok": true,
+   "ms": 0
+  },
+  "permissions.remove required is refused": {
+   "ok": true,
+   "detail": "\"You cannot remove required permissions.\"",
+   "ms": 0
+  },
+  "permissions.request not in manifest is refused": {
+   "ok": true,
+   "detail": "\"This function must be called during a user gesture\"",
+   "ms": 0
+  },
+  "permissions events exist": {
+   "ok": true,
+   "ms": 0
+  },
+  "Event objects: add/remove/has/hasListeners": {
+   "ok": true,
+   "ms": 0
+  },
+  "a throwing listener does not stop the others": {
+   "ok": true,
+   "ms": 306
+  },
+  "tabs.create returns a full Tab": {
+   "ok": true,
+   "ms": 96
+  },
+  "tabs.create defaults (active, new tab page)": {
+   "ok": true,
+   "ms": 351
+  },
+  "tabs.create with index, pinned, openerTabId, windowId": {
+   "ok": true,
+   "ms": 105
+  },
+  "tabs.create relative url resolves to the extension": {
+   "ok": true,
+   "ms": 88
+  },
+  "tabs.get / getCurrent": {
+   "ok": true,
+   "ms": 95
+  },
+  "tabs.query filters": {
+   "ok": true,
+   "ms": 194
+  },
+  "tabs.update url + onUpdated sequence": {
+   "ok": true,
+   "ms": 581
+  },
+  "tabs.update active + onActivated + onHighlighted": {
+   "ok": true,
+   "ms": 193
+  },
+  "tabs.update pinned/muted/autoDiscardable": {
+   "ok": true,
+   "ms": 90
+  },
+  "tabs.update without id targets the selected tab": {
+   "ok": true,
+   "ms": 97
+  },
+  "tabs.reload": {
+   "ok": true,
+   "ms": 109
+  },
+  "tabs.goBack/goForward": {
+   "ok": true,
+   "detail": "\"refused: no user interaction on the earlier entry\"",
+   "ms": 185
+  },
+  "tabs.remove + onRemoved": {
+   "ok": true,
+   "ms": 186
+  },
+  "tabs.onCreated": {
+   "ok": true,
+   "ms": 6
+  },
+  "tabs.duplicate": {
+   "ok": true,
+   "ms": 99
+  },
+  "tabs.move + onMoved": {
+   "ok": true,
+   "ms": 267
+  },
+  "tabs.highlight": {
+   "ok": true,
+   "ms": 181
+  },
+  "tabs.setZoom/getZoom/onZoomChange": {
+   "ok": true,
+   "ms": 104
+  },
+  "tabs.detectLanguage": {
+   "ok": true,
+   "ms": 707
+  },
+  "tabs.captureVisibleTab": {
+   "ok": true,
+   "ms": 415
+  },
+  "tabs.discard": {
+   "ok": true,
+   "ms": 282
+  },
+  "tabs.sendMessage to a content script": {
+   "ok": true,
+   "ms": 101
+  },
+  "tabs.sendMessage frameId / documentId targeting": {
+   "ok": true,
+   "ms": 100
+  },
+  "tabs.sendMessage with no listener rejects": {
+   "ok": true,
+   "ms": 96
+  },
+  "tabs.connect to a content script": {
+   "ok": true,
+   "ms": 101
+  },
+  "tabs constants and events": {
+   "ok": true,
+   "ms": 0
+  },
+  "tabs.onUpdated filter-free extra properties (audible, favIconUrl)": {
+   "ok": true,
+   "ms": 102
+  },
+  "content_scripts: injected at document_start, all_frames, css": {
+   "ok": true,
+   "ms": 99
+  },
+  "content_scripts: isolated world, limited API": {
+   "ok": true,
+   "detail": "[\"csi\",\"dom\",\"extension\",\"i18n\",\"loadTimes\",\"runtime\",\"scripting\",\"storage\"]",
+   "ms": 98
+  },
+  "content_scripts: world MAIN": {
+   "ok": true,
+   "ms": 102
+  },
+  "content script → worker messaging and ports": {
+   "ok": true,
+   "ms": 97
+  },
+  "web_accessible_resources + extension frame in a page": {
+   "ok": true,
+   "detail": "{\"current\":\"http://127.0.0.1:9479/plain\",\"echo\":\"frame\",\"event\":\"fired\",\"storage\":\"object\",\"tabs\":\"function\"}",
+   "ms": 106
+  },
+  "non-accessible resource is blocked for pages": {
+   "ok": true,
+   "ms": 99
+  },
+  "dom.openOrClosedShadowRoot": {
+   "ok": true,
+   "ms": 95
+  },
+  "scripting.executeScript func + args + result shape": {
+   "ok": true,
+   "ms": 102
+  },
+  "scripting.executeScript async function result": {
+   "ok": true,
+   "ms": 152
+  },
+  "scripting.executeScript allFrames / frameIds / documentIds": {
+   "ok": true,
+   "ms": 102
+  },
+  "scripting.executeScript world MAIN": {
+   "ok": true,
+   "ms": 100
+  },
+  "scripting.executeScript files": {
+   "ok": true,
+   "ms": 96
+  },
+  "scripting.executeScript error surfaces": {
+   "ok": true,
+   "ms": 99
+  },
+  "scripting.executeScript refuses chrome:// pages": {
+   "ok": true,
+   "ms": 94
+  },
+  "scripting.insertCSS/removeCSS": {
+   "ok": true,
+   "ms": 95
+  },
+  "scripting.registerContentScripts lifecycle": {
+   "ok": true,
+   "ms": 2
+  },
+  "scripting.registerContentScripts injects": {
+   "ok": true,
+   "ms": 100
+  },
+  "windows.getAll/getCurrent/getLastFocused/get": {
+   "ok": true,
+   "ms": 0
+  },
+  "windows.create popup + update bounds + remove, with events": {
+   "ok": true,
+   "ms": 81
+  },
+  "windows.create normal with several urls, tabs.move between windows": {
+   "ok": true,
+   "ms": 176
+  },
+  "windows.create with tabId moves the tab": {
+   "ok": true,
+   "ms": 142
+  },
+  "windows.update state + events exist": {
+   "ok": true,
+   "ms": 1
+  },
+  "windows.getCurrent in a page is its own window": {
+   "ok": true,
+   "ms": 101
+  },
+  "tabs.group/ungroup + tabGroups": {
+   "ok": true,
+   "ms": 183
+  },
+  "webNavigation event order for a page with a frame": {
+   "ok": true,
+   "ms": 802
+  },
+  "webNavigation.getFrame/getAllFrames": {
+   "ok": true,
+   "ms": 102
+  },
+  "webNavigation history/fragment/redirect/error": {
+   "ok": true,
+   "ms": 741
+  },
+  "webNavigation.onCreatedNavigationTarget": {
+   "ok": true,
+   "ms": 108
+  },
+  "webNavigation URL filters": {
+   "ok": true,
+   "ms": 493
+  },
+  "webRequest lifecycle for a main frame": {
+   "ok": true,
+   "ms": 405
+  },
+  "webRequest filters by type and tab; sub-resources carry initiator": {
+   "ok": true,
+   "ms": 307
+  },
+  "webRequest redirect + error events": {
+   "ok": true,
+   "ms": 106
+  },
+  "webRequest requestBody": {
+   "ok": true,
+   "ms": 93
+  },
+  "webRequest requests from the worker itself": {
+   "ok": true,
+   "ms": 1
+  },
+  "webRequest: no webRequestBlocking in MV3; handlerBehaviorChanged": {
+   "ok": true,
+   "ms": 0
+  },
+  "webRequest.onAuthRequired exists (asyncBlocking allowed)": {
+   "ok": true,
+   "ms": 0
+  },
+  "declarativeNetRequest static ruleset blocks": {
+   "ok": true,
+   "ms": 104
+  },
+  "declarativeNetRequest dynamic block / redirect / modifyHeaders / allow": {
+   "ok": true,
+   "ms": 109
+  },
+  "declarativeNetRequest session rules + tabIds + initiatorDomains": {
+   "ok": true,
+   "ms": 192
+  },
+  "declarativeNetRequest main_frame redirect to an extension page + upgradeScheme/regexSubstitution": {
+   "ok": true,
+   "ms": 195
+  },
+  "declarativeNetRequest helpers": {
+   "ok": true,
+   "ms": 0
+  },
+  "declarativeNetRequest.onRuleMatchedDebug": {
+   "ok": true,
+   "ms": 92
+  },
+  "cookies set/get/getAll/remove + onChanged": {
+   "ok": true,
+   "ms": 3
+  },
+  "cookies set by a page are visible; getAllCookieStores; partitionKey": {
+   "ok": true,
+   "ms": 104
+  },
+  "downloads.download + events + search + erase": {
+   "ok": true,
+   "ms": 4105
+  },
+  "downloads.onChanged states, pause/resume/cancel": {
+   "ok": true,
+   "ms": 87
+  },
+  "downloads errors + ui options": {
+   "ok": true,
+   "ms": 0
+  },
+  "action title/popup/badge: global and per tab": {
+   "ok": true,
+   "ms": 97
+  },
+  "action enable/disable/isEnabled": {
+   "ok": true,
+   "ms": 89
+  },
+  "action.setIcon imageData / path / errors": {
+   "ok": true,
+   "ms": 14
+  },
+  "action.getUserSettings + onClicked/onUserSettingsChanged exist": {
+   "ok": true,
+   "ms": 1
+  },
+  "action.openPopup shows the popup with the extension API": {
+   "ok": true,
+   "ms": 392
+  },
+  "contextMenus create/update/remove/removeAll": {
+   "ok": true,
+   "detail": "{\"generated\":7}",
+   "ms": 2
+  },
+  "commands.getAll": {
+   "ok": true,
+   "detail": "[{\"description\":\"\",\"name\":\"_execute_action\",\"shortcut\":\"⌥⇧8\"},{\"description\":\"Conformance command\",\"name\":\"conf-command\",\"shortcut\":\"⌥⇧9\"}]",
+   "ms": 0
+  },
+  "notifications create/update/getAll/clear": {
+   "ok": true,
+   "ms": 7
+  },
+  "omnibox": {
+   "ok": true,
+   "ms": 32
+  },
+  "sidePanel options and behavior": {
+   "ok": true,
+   "ms": 99
+  },
+  "offscreen document": {
+   "ok": true,
+   "ms": 12
+  },
+  "declarativeContent rules": {
+   "ok": true,
+   "ms": 1
+  },
+  "history add/search/getVisits/delete + events": {
+   "ok": true,
+   "ms": 10
+  },
+  "history records page visits with titles": {
+   "ok": true,
+   "ms": 101
+  },
+  "bookmarks tree and CRUD + events": {
+   "ok": true,
+   "ms": 1
+  },
+  "sessions: recently closed and restore": {
+   "ok": true,
+   "ms": 112
+  },
+  "topSites.get": {
+   "ok": true,
+   "ms": 0
+  },
+  "browsingData": {
+   "ok": true,
+   "ms": 109
+  },
+  "readingList": {
+   "ok": true,
+   "ms": 1
+  },
+  "search.query": {
+   "ok": true,
+   "detail": "\"https://www.google.com/search?q=conformance+probe&sourceid=chrome&ie=UTF-8\"",
+   "ms": 175
+  },
+  "management": {
+   "ok": true,
+   "ms": 1
+  },
+  "identity.getRedirectURL + launchWebAuthFlow": {
+   "ok": true,
+   "ms": 40
+  },
+  "identity account functions": {
+   "ok": true,
+   "ms": 0
+  },
+  "idle": {
+   "ok": true,
+   "ms": 0
+  },
+  "power": {
+   "ok": true,
+   "ms": 0
+  },
+  "system.cpu/memory/storage/display": {
+   "ok": true,
+   "detail": "{\"cpus\":12,\"displays\":1,\"storage\":9}",
+   "ms": 2
+  },
+  "tts": {
+   "ok": true,
+   "detail": "[\"start\",\"word\",\"end\"]",
+   "ms": 571
+  },
+  "ttsEngine": {
+   "ok": true,
+   "ms": 0
+  },
+  "fontSettings": {
+   "ok": true,
+   "ms": 55
+  },
+  "fontSettings applies to pages": {
+   "ok": true,
+   "ms": 100
+  },
+  "privacy settings get/set/clear": {
+   "ok": true,
+   "ms": 2
+  },
+  "privacy.doNotTrack reaches pages": {
+   "ok": true,
+   "ms": 103
+  },
+  "proxy.settings": {
+   "ok": true,
+   "ms": 5
+  },
+  "proxy PAC script": {
+   "ok": true,
+   "ms": 37
+  },
+  "contentSettings get/set/clear": {
+   "ok": true,
+   "ms": 99
+  },
+  "contentSettings images/popups take effect": {
+   "ok": true,
+   "ms": 2095
+  },
+  "pageCapture.saveAsMHTML": {
+   "ok": true,
+   "ms": 104
+  },
+  "tabCapture": {
+   "ok": true,
+   "detail": "\"Extension has not been invoked for the current page (see activeTab permission). Chrome pages cannot be captured.\"",
+   "ms": 97
+  },
+  "debugger attach/sendCommand/events/detach": {
+   "ok": true,
+   "ms": 127
+  },
+  "userScripts": {
+   "ok": true,
+   "ms": 101
+  },
+  "gcm + instanceID surface": {
+   "ok": true,
+   "ms": 0
+  },
+  "desktopCapture surface": {
+   "ok": true,
+   "ms": 0
+  },
+  "accessibilityFeatures": {
+   "ok": true,
+   "ms": 0
+  },
+  "printerProvider + webAuthenticationProxy + enterprise surface": {
+   "ok": true,
+   "ms": 0
+  },
+  "worker globals an extension expects": {
+   "ok": true,
+   "ms": 84
+  }
+ }
+}

@@ -1,0 +1,26 @@
+[
+  {
+    "keys": ["theme", "mode", "appTheme", "preferredTheme", "colorMode", "color-mode", "colorScheme", "color-scheme", "preferred-color-scheme", "chakra-ui-color-mode", "mantine-color-scheme-value", "vite-ui-theme", "vueuse-color-scheme", "mui-mode", "darkreader-theme"],
+    "values": "dark|light|system|auto|default|dim|night|contrast|high-contrast|sepia"
+  },
+  {
+    "keys": ["language", "locale", "lang", "i18nextLng", "preferredLanguage", "uiLanguage"],
+    "values": "[a-z]{2,3}(?:[-_][a-z]{4})?(?:[-_](?:[a-z]{2}|[0-9]{3}))?"
+  },
+  {
+    "keys": ["darkMode", "dark-mode", "isDarkMode", "isDark", "darkTheme", "highContrast", "reducedMotion", "reduceMotion", "sidebarCollapsed", "sidebar-collapsed", "sidebarOpen", "compactMode"],
+    "values": "true|false|on|off|0|1"
+  },
+  {
+    "keys": ["density", "displayDensity", "tableDensity"],
+    "values": "compact|comfortable|normal|standard|cozy|default|spacious|dense"
+  },
+  {
+    "keys": ["layout", "viewMode", "view-mode"],
+    "values": "grid|list|compact|cards|table|tiles|gallery"
+  },
+  {
+    "keys": ["fontSize", "font-size", "readerFontSize"],
+    "values": "small|medium|large|normal|(?:[89]|[1-6][0-9]|7[0-2])(?:px)?"
+  }
+]

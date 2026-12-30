@@ -1,0 +1,1660 @@
+diff --git a/dist/chrome-web-store.preload.js b/dist/chrome-web-store.preload.js
+index 94fb2b4c5d240bc80aba0d8e72b526b12684daf9..1391378b39c007083dd9efd9b01ad00a3a07b23f 100644
+--- a/dist/chrome-web-store.preload.js
++++ b/dist/chrome-web-store.preload.js
+@@ -60,11 +60,16 @@
+   function updateBranding(appName) {
+     const update = () => {
+       requestAnimationFrame(() => {
+-        const chromeButtons = Array.from(document.querySelectorAll("span")).filter(
+-          (node) => node.innerText.includes("Chrome")
+-        );
+-        for (const button of chromeButtons) {
+-          button.innerText = button.innerText.replace("Chrome", appName);
++        const selector = 'button, [role="button"]'
++        for (const button of document.querySelectorAll(selector)) {
++          if (!/^(?:Add to|Remove from) Chrome$/.test(button.textContent.trim())) continue
++          const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
++          let text
++          while ((text = walker.nextNode())) {
++            if (!text.data.includes('Chrome') || text.parentElement.closest(selector) !== button) continue
++            text.data = text.data.replace('Chrome', appName)
++            break
++          }
+         }
+       });
+     };
+@@ -84,7 +89,7 @@
+       }})(${JSON.stringify(userAgent)});`
+     );
+   }
+-  var DEBUG = true;
++  var DEBUG = false;
+   function log(...args) {
+     if (!DEBUG) return;
+     console.debug(...args);
+@@ -98,27 +103,12 @@
+     const maybeUpdateBranding = () => {
+       if (appName) updateBranding(appName);
+     };
+-    const setExtensionError = (message) => {
+-      import_electron.webFrame.executeJavaScript(`
+-      if (typeof chrome !== 'undefined') {
+-        if (!chrome.extension) chrome.extension = {};
+-        chrome.extension.lastError = ${JSON.stringify(message ? { message } : null)};
+-      }
+-    `);
+-    };
+     const electronWebstore = {
+       ExtensionInstallStatus,
+       MV2DeprecationStatus,
+       Result,
+       WebGlStatus,
+-      beginInstallWithManifest3: async (details, callback) => {
+-        log("webstorePrivate.beginInstallWithManifest3", details);
+-        const { result, message } = await import_electron.ipcRenderer.invoke("chromeWebstore.beginInstall", details);
+-        log("webstorePrivate.beginInstallWithManifest3 result:", result);
+-        setExtensionError(result === Result.SUCCESS ? null : message);
+-        if (callback) callback(result);
+-        return result;
+-      },
++      beginInstallWithManifest3: details => import_electron.ipcRenderer.invoke('chromeWebstore.beginInstall', details),
+       completeInstall: async (id, callback) => {
+         log("webstorePrivate.completeInstall", id);
+         const result = await import_electron.ipcRenderer.invoke("chromeWebstore.completeInstall", id);
+@@ -224,66 +214,92 @@
+         return result;
+       }
+     };
+-    import_electron.contextBridge.exposeInMainWorld("electronWebstore", electronWebstore);
+     const runtime = {
+-      lastError: null,
+       getManifest: async () => {
+         log("chrome.runtime.getManifest called");
+         return {};
+       }
+     };
+-    import_electron.contextBridge.exposeInMainWorld("electronRuntime", runtime);
++    const managementEvent = (channel) => {
++      const callbacks = new Set();
++      import_electron.ipcRenderer.on(channel, (_event, value) => {
++        for (const callback of callbacks) callback(value);
++      });
++      return {
++        addListener: (callback) => { callbacks.add(callback); },
++        removeListener: (callback) => { callbacks.delete(callback); },
++        hasListener: (callback) => callbacks.has(callback)
++      };
++    };
+     const management = {
+-      onInstalled: {
+-        addListener: (callback) => {
+-          log("chrome.management.onInstalled.addListener called");
+-          import_electron.ipcRenderer.on("chrome.management.onInstalled", callback);
+-        },
+-        removeListener: (callback) => {
+-          log("chrome.management.onInstalled.removeListener called");
+-          import_electron.ipcRenderer.removeListener("chrome.management.onInstalled", callback);
+-        }
+-      },
+-      onUninstalled: {
+-        addListener: (callback) => {
+-          log("chrome.management.onUninstalled.addListener called");
+-          import_electron.ipcRenderer.on("chrome.management.onUninstalled", callback);
+-        },
+-        removeListener: (callback) => {
+-          log("chrome.management.onUninstalled.removeListener called");
+-          import_electron.ipcRenderer.removeListener("chrome.management.onUninstalled", callback);
+-        }
+-      },
+-      getAll: (callback) => {
+-        log("chrome.management.getAll called");
+-        import_electron.ipcRenderer.invoke("chrome.management.getAll").then((result) => {
+-          log("chrome.management.getAll result:", result);
+-          callback(result);
+-        });
+-      },
+-      setEnabled: async (id, enabled) => {
+-        log("chrome.management.setEnabled", { id, enabled });
+-        const result = await import_electron.ipcRenderer.invoke("chrome.management.setEnabled", id, enabled);
+-        log("chrome.management.setEnabled result:", result);
++      onInstalled: managementEvent("chrome.management.onInstalled"),
++      onUninstalled: managementEvent("chrome.management.onUninstalled"),
++      getAll: async (callback) => {
++        const result = await import_electron.ipcRenderer.invoke("chrome.management.getAll");
++        if (callback) callback(result);
+         return result;
+       },
+-      uninstall: (id, options, callback) => {
+-        log("chrome.management.uninstall", { id, options });
+-        import_electron.ipcRenderer.invoke("chrome.management.uninstall", id, options).then((result) => {
+-          log("chrome.management.uninstall result:", result);
+-          if (callback) callback();
+-        });
+-      }
++      setEnabled: (id, enabled) => import_electron.ipcRenderer.invoke('chrome.management.setEnabled', id, enabled),
++      uninstall: (id, options) => import_electron.ipcRenderer.invoke('chrome.management.uninstall', id, options)
+     };
+-    import_electron.contextBridge.exposeInMainWorld("electronManagement", management);
+-    import_electron.webFrame.executeJavaScript(`
+-    (function () {
+-      chrome.webstorePrivate = globalThis.electronWebstore;
+-      Object.assign(chrome.runtime, electronRuntime);
+-      Object.assign(chrome.management, electronManagement);
+-      void 0;
+-    }());
+-  `);
++    import_electron.contextBridge.executeInMainWorld({
++      args: [electronWebstore, runtime, management],
++      func: function installStore(store, runtime, management) {
++        const chrome = globalThis.chrome ??= {}
++        const { Result } = store
++        const targets = ['runtime', 'extension'].map(name => {
++          const api = chrome[name] ??= {}
++          // Some Chromium bindings own a non-configurable lastError getter.
++          if (Object.getOwnPropertyDescriptor(api, 'lastError')?.configurable === false) return chrome[name] = Object.create(api)
++          return api
++        })
++        chrome.runtime.getManifest ??= runtime.getManifest
++        const respond = (callback, message, ...args) => {
++          if (typeof callback !== 'function') return
++          if (!message) {
++            callback(...args)
++            return
++          }
++          const error = { message }
++          const saved = targets.map(api => Object.getOwnPropertyDescriptor(api, 'lastError'))
++          try {
++            for (const api of targets) Object.defineProperty(api, 'lastError', { value: error, configurable: true, enumerable: true })
++            callback(...args)
++          } finally {
++            targets.forEach((api, i) => {
++              if (saved[i]) Object.defineProperty(api, 'lastError', saved[i])
++              else delete api.lastError
++            })
++          }
++        }
++        chrome.webstorePrivate = {
++          ...store,
++          async beginInstallWithManifest3(details, callback) {
++            const { result, message } = await store.beginInstallWithManifest3(details)
++            const fallback = result === Result.USER_CANCELLED ? 'Extension installation canceled.' : 'Extension installation failed.'
++            respond(callback, result === Result.SUCCESS ? null : message || fallback, result)
++            return result
++          }
++        }
++        Object.assign(chrome.management ??= {}, management, {
++          async setEnabled(id, enabled, callback) {
++            const result = await management.setEnabled(id, enabled)
++            respond(callback, result ? null : 'Could not change extension state.', result)
++            return result
++          },
++          async uninstall(id, options, callback) {
++            if (typeof options === 'function') {
++              callback = options
++              options = undefined
++            }
++            const result = await management.uninstall(id, options)
++            const failure = result === Result.USER_CANCELLED ? 'Extension uninstall canceled.' : 'Extension uninstall failed.'
++            respond(callback, result === Result.SUCCESS ? null : failure)
++            return result
++          }
++        })
++      }
++    })
+     electronWebstore.getFullChromeVersion();
+     overrideUserAgent();
+     process.once("document-start", maybeUpdateBranding);
+@@ -292,7 +308,7 @@
+       window.navigation.addEventListener("navigate", maybeUpdateBranding);
+     }
+   }
+-  if (location.href.startsWith("https://chromewebstore.google.com")) {
++  if (location.origin === "https://chromewebstore.google.com" && window === window.top) {
+     log("Injecting Chrome Web Store API");
+     setupChromeWebStoreApi();
+   }
+diff --git a/dist/cjs/browser/index.js b/dist/cjs/browser/index.js
+index 4580b782dcf28a2d8d9ec2f0318276365cf2b957..57e3e2e6e79de417404fe3c34a171999ee271ce4 100644
+--- a/dist/cjs/browser/index.js
++++ b/dist/cjs/browser/index.js
+@@ -63,9 +63,9 @@ var getChromeVersion = () => process.versions.chrome || "131.0.6778.109";
+ function compareVersions(version1, version2) {
+   const v1 = version1.split(".").map(Number);
+   const v2 = version2.split(".").map(Number);
+-  for (let i = 0; i < 3; i++) {
+-    if (v1[i] > v2[i]) return 1;
+-    if (v1[i] < v2[i]) return -1;
++  for (let i = 0; i < 4; i++) {
++    const diff = (v1[i] ?? 0) - (v2[i] ?? 0)
++    if (diff) return Math.sign(diff)
+   }
+   return 0;
+ }
+@@ -116,17 +116,12 @@ var WebGlStatus = {
+   WEBGL_ALLOWED: "webgl_allowed",
+   WEBGL_BLOCKED: "webgl_blocked"
+ };
+-
+ // src/browser/installer.ts
+ var fs2 = __toESM(require("node:fs"));
+-var os = __toESM(require("node:os"));
+ var path3 = __toESM(require("node:path"));
+-var import_node_stream = require("node:stream");
+-var import_promises = require("node:stream/promises");
+ var import_electron2 = require("electron");
+-var import_adm_zip = __toESM(require("adm-zip"));
+ var import_debug2 = __toESM(require("debug"));
+-
++var storePackage = require("../../verified-store.cjs")
+ // ../../node_modules/pbf/index.js
+ var SHIFT_LEFT_32 = (1 << 16) * (1 << 16);
+ var SHIFT_RIGHT_32 = 1 / SHIFT_LEFT_32;
+@@ -892,7 +887,7 @@ async function extensionSearch(dirPath, depth = 0) {
+   const results = [];
+   const dirEntries = await fs.promises.readdir(dirPath, { withFileTypes: true });
+   for (const entry of dirEntries) {
+-    if (entry.isDirectory()) {
++    if (entry.isDirectory() && !entry.name.startsWith(".openarc-install-")) {
+       if (await manifestExists(path2.join(dirPath, entry.name))) {
+         results.push(path2.join(dirPath, entry.name));
+       } else {
+@@ -962,6 +957,7 @@ async function loadAllExtensions(session, extensionsPath, options = {}) {
+   d("discovered %d extension(s) in %s", extensions.length, extensionsPath);
+   for (const ext of extensions) {
+     try {
++      if (options.shouldLoad && !options.shouldLoad(ext.path, ext.id, ext.manifest)) continue;
+       let extension;
+       if (ext.type === "store") {
+         const existingExt = sessionExtensions.getExtension(ext.id);
+@@ -999,7 +995,7 @@ var d2 = (0, import_debug2.default)("electron-chrome-web-store:installer");
+ function getExtensionCrxURL(extensionId) {
+   const url = new URL("https://clients2.google.com/service/update2/crx");
+   url.searchParams.append("response", "redirect");
+-  url.searchParams.append("acceptformat", ["crx2", "crx3"].join(","));
++  url.searchParams.append("acceptformat", "crx3");
+   const x = new URLSearchParams();
+   x.append("id", extensionId);
+   x.append("uc", "");
+@@ -1008,122 +1004,57 @@ function getExtensionCrxURL(extensionId) {
+   return url.toString();
+ }
+ function parseCrx(buffer) {
+-  const magicNumber = buffer.toString("utf8", 0, 4);
+-  if (magicNumber !== "Cr24") {
+-    throw new Error("Invalid CRX format");
+-  }
+-  const version = buffer.readUInt32LE(4);
+-  const headerSize = buffer.readUInt32LE(8);
+-  const header = buffer.subarray(12, 12 + headerSize);
+-  const contents = buffer.subarray(12 + headerSize);
+-  let extensionId;
+-  let publicKey;
+-  if (version === 2) {
+-    const pubKeyLength = buffer.readUInt32LE(8);
+-    const sigLength = buffer.readUInt32LE(12);
+-    publicKey = buffer.subarray(16, 16 + pubKeyLength);
+-    extensionId = generateId(publicKey.toString("base64"));
+-  } else {
+-    const crxFileHeader = readCrxFileHeader(new Pbf(header));
+-    const crxSignedData = readSignedData(new Pbf(crxFileHeader.signed_header_data));
+-    const declaredCrxId = crxSignedData.crx_id ? convertHexadecimalToIDAlphabet(crxSignedData.crx_id.toString("hex")) : null;
+-    if (!declaredCrxId) {
+-      throw new Error("Invalid CRX signed data");
+-    }
+-    const keyProof = crxFileHeader.sha256_with_rsa.find((proof) => {
+-      const crxId = proof.public_key ? generateId(proof.public_key.toString("base64")) : null;
+-      return crxId === declaredCrxId;
+-    });
+-    if (!keyProof) {
+-      throw new Error("Invalid CRX key");
+-    }
+-    extensionId = declaredCrxId;
+-    publicKey = keyProof.public_key;
+-  }
+-  return {
+-    extensionId,
+-    version,
+-    header,
+-    contents,
+-    publicKey
+-  };
+-}
+-async function unpackCrx(crx, destPath) {
+-  const zip = new import_adm_zip.default(crx.contents);
+-  zip.extractAllTo(destPath, true);
+-  const manifestPath = path3.join(destPath, "manifest.json");
+-  const manifestContent = await fs2.promises.readFile(manifestPath, "utf8");
+-  const manifest = JSON.parse(manifestContent);
+-  manifest.key = crx.publicKey.toString("base64");
+-  await fs2.promises.writeFile(manifestPath, JSON.stringify(manifest, null, 2));
+-  return manifest;
++  if (buffer.length < 13 || buffer.toString('utf8', 0, 4) !== 'Cr24' || buffer.readUInt32LE(4) !== 3) throw new Error('Invalid CRX3 format')
++  const size = buffer.readUInt32LE(8)
++  if (!size || size >= buffer.length - 12) throw new Error('Invalid CRX header size')
++  const header = readCrxFileHeader(new Pbf(buffer.subarray(12, 12 + size)))
++  if (!header.signed_header_data?.length) throw new Error('Invalid CRX signed data')
++  const id = readSignedData(new Pbf(header.signed_header_data)).crx_id
++  const contents = buffer.subarray(12 + size)
++  const publicKey = storePackage.verifyCrx(header, id, contents)
++  return { extensionId: convertHexadecimalToIDAlphabet(Buffer.from(id).toString('hex')), contents, publicKey }
+ }
+-async function readCrx(crxPath) {
+-  const crxBuffer = await fs2.promises.readFile(crxPath);
+-  return parseCrx(crxBuffer);
++function downloadExtensionFromURL(url, extensionsDir, expectedExtensionId, options) {
++  return storePackage.install({ url, directory: extensionsDir, expectedId: expectedExtensionId, parseCrx, ...options, fetch: options?.fetch || fetch })
+ }
+-async function downloadCrx(url, dest) {
+-  const response = await fetch(url);
+-  if (!response.ok) {
+-    throw new Error("Failed to download extension");
+-  }
+-  const fileStream = fs2.createWriteStream(dest);
+-  const downloadStream = import_node_stream.Readable.fromWeb(response.body);
+-  await (0, import_promises.pipeline)(downloadStream, fileStream);
+-}
+-async function downloadExtensionFromURL(url, extensionsDir, expectedExtensionId) {
+-  d2("downloading %s", url);
+-  const installUuid = crypto.randomUUID();
+-  const crxPath = path3.join(os.tmpdir(), `electron-cws-download_${installUuid}.crx`);
+-  try {
+-    await downloadCrx(url, crxPath);
+-    const crx = await readCrx(crxPath);
+-    if (expectedExtensionId && expectedExtensionId !== crx.extensionId) {
+-      throw new Error(
+-        `CRX mismatches expected extension ID: ${expectedExtensionId} !== ${crx.extensionId}`
+-      );
+-    }
+-    const unpackedPath = path3.join(extensionsDir, crx.extensionId, installUuid);
+-    await fs2.promises.mkdir(unpackedPath, { recursive: true });
+-    const manifest = await unpackCrx(crx, unpackedPath);
+-    if (!manifest.version) {
+-      throw new Error("Installed extension is missing manifest version");
+-    }
+-    const versionedPath = path3.join(extensionsDir, crx.extensionId, `${manifest.version}_0`);
+-    await fs2.promises.rename(unpackedPath, versionedPath);
+-    return versionedPath;
+-  } finally {
+-    await fs2.promises.rm(crxPath, { force: true });
+-  }
+-}
+-async function downloadExtension(extensionId, extensionsDir) {
+-  const url = getExtensionCrxURL(extensionId);
+-  return await downloadExtensionFromURL(url, extensionsDir, extensionId);
++function downloadExtension(extensionId, extensionsDir, options) {
++  return downloadExtensionFromURL(getExtensionCrxURL(extensionId), extensionsDir, extensionId, options)
+ }
+ async function installExtension(extensionId, opts = {}) {
+   d2("installing %s", extensionId);
+   const session = opts.session || import_electron2.session.defaultSession;
+   const sessionExtensions = session.extensions || session;
+   const extensionsPath = opts.extensionsPath || getDefaultExtensionsPath();
+-  const existingExtension = sessionExtensions.getExtension(extensionId);
+-  if (existingExtension) {
+-    d2("%s already loaded", extensionId);
+-    return existingExtension;
+-  }
+-  const existingExtensionInfo = await findExtensionInstall(extensionId, extensionsPath);
+-  if (existingExtensionInfo && existingExtensionInfo.type === "store") {
+-    d2("%s already installed", extensionId);
+-    return await sessionExtensions.loadExtension(
+-      existingExtensionInfo.path,
+-      opts.loadExtensionOptions
+-    );
++  if (!/^[a-p]{32}$/.test(extensionId)) throw new Error('Invalid extension ID')
++  const current = () => !opts.signal?.aborted && !opts.isDisabled?.(extensionId) && (!opts.stillValid || opts.stillValid())
++  if (!current()) throw new Error('Extension installation was cancelled')
++  const existing = sessionExtensions.getExtension(extensionId)
++  if (existing) return existing
++  const saved = await findExtensionInstall(extensionId, extensionsPath)
++  const activate = async path => {
++    const loaded = await sessionExtensions.loadExtension(path, opts.loadExtensionOptions)
++    if (loaded.id !== extensionId || opts.signal?.aborted) {
++      if (sessionExtensions.getExtension(loaded.id)?.path === path) sessionExtensions.removeExtension(loaded.id)
++      throw new Error('Could not load the requested extension')
++    }
++    return loaded
++  }
++  if (saved?.type === 'store') {
++    const restore = async () => {
++      if (saved.id !== extensionId) throw new Error('Incorrect saved extension ID')
++      if (opts.approved) storePackage.checkAccess(opts.approved, await storePackage.originalManifest(saved.path))
++      if (!current()) throw new Error('Extension installation was cancelled')
++      return sessionExtensions.getExtension(extensionId) || activate(saved.path)
++    }
++    return opts.mutate ? opts.mutate(restore) : restore()
+   }
+-  const extensionPath = await downloadExtension(extensionId, extensionsPath);
+-  const extension = await sessionExtensions.loadExtension(extensionPath, opts.loadExtensionOptions);
+-  d2("installed %s", extensionId);
+-  return extension;
++  return downloadExtension(extensionId, extensionsPath, {
++    approved: opts.approved, signal: opts.signal, fetch: opts.fetch, mutate: opts.mutate, activate,
++    current: () => current() && !sessionExtensions.getExtension(extensionId)
++  })
+ }
+ async function uninstallExtension(extensionId, opts = {}) {
++  if (!/^[a-p]{32}$/.test(extensionId)) throw new Error('Invalid extension ID')
+   d2("uninstalling %s", extensionId);
+   const session = opts.session || import_electron2.session.defaultSession;
+   const sessionExtensions = session.extensions || session;
+@@ -1178,6 +1109,7 @@ function getExtensionInstallStatus(state, extensionId, manifest) {
+   if (manifest && manifest.manifest_version < state.minimumManifestVersion) {
+     return ExtensionInstallStatus.DEPRECATED_MANIFEST_VERSION;
+   }
++  if (state.isDisabled?.(extensionId)) return ExtensionInstallStatus.DISABLED;
+   if (state.denylist?.has(extensionId)) {
+     return ExtensionInstallStatus.BLOCKED_BY_POLICY;
+   }
+@@ -1196,11 +1128,11 @@ function getExtensionInstallStatus(state, extensionId, manifest) {
+   return ExtensionInstallStatus.ENABLED;
+ }
+ async function beginInstall({ sender, senderFrame }, state, details) {
+-  const extensionId = details.id;
++  const extensionId = details?.id;
++  if (typeof extensionId !== "string" || !/^[a-p]{32}$/.test(extensionId)) return { result: Result.INVALID_ID };
++  if (state.installing.has(extensionId)) return { result: Result.INSTALL_IN_PROGRESS };
++  state.installing.add(extensionId);
+   try {
+-    if (state.installing.has(extensionId)) {
+-      return { result: Result.INSTALL_IN_PROGRESS };
+-    }
+     let manifest;
+     try {
+       manifest = JSON.parse(details.manifest);
+@@ -1219,20 +1151,6 @@ async function beginInstall({ sender, senderFrame }, state, details) {
+         return { result: Result.UNKNOWN_ERROR };
+       }
+     }
+-    let iconUrl;
+-    try {
+-      iconUrl = new URL(details.iconUrl);
+-    } catch {
+-      return { result: Result.INVALID_ICON_URL };
+-    }
+-    let icon;
+-    try {
+-      const response = await fetch(iconUrl.href);
+-      const imageBuffer = Buffer.from(await response.arrayBuffer());
+-      icon = import_electron3.nativeImage.createFromBuffer(imageBuffer);
+-    } catch {
+-      return { result: Result.ICON_ERROR };
+-    }
+     const browserWindow = import_electron3.BrowserWindow.fromWebContents(sender);
+     if (!senderFrame || senderFrame.isDestroyed()) {
+       return { result: Result.UNKNOWN_ERROR };
+@@ -1242,7 +1160,7 @@ async function beginInstall({ sender, senderFrame }, state, details) {
+         id: extensionId,
+         localizedName: details.localizedName,
+         manifest,
+-        icon,
++        icon: import_electron3.nativeImage.createEmpty(),
+         frame: senderFrame,
+         browserWindow: browserWindow || void 0
+       });
+@@ -1252,8 +1170,13 @@ async function beginInstall({ sender, senderFrame }, state, details) {
+         return { result: Result.USER_CANCELLED };
+       }
+     }
+-    state.installing.add(extensionId);
+-    await installExtension(extensionId, state);
++    if (sender.isDestroyed() || senderFrame.isDestroyed() || senderFrame !== sender.mainFrame || senderFrame.origin !== WEBSTORE_URL || state.signal?.aborted) {
++      return { result: Result.USER_CANCELLED };
++    }
++    await installExtension(extensionId, {
++      ...state, approved: manifest,
++      stillValid: () => !sender.isDestroyed() && !senderFrame.isDestroyed() && senderFrame === sender.mainFrame && senderFrame.origin === WEBSTORE_URL
++    })
+     return { result: Result.SUCCESS };
+   } catch (error) {
+     console.error("Extension installation failed:", error);
+@@ -1275,7 +1198,7 @@ function registerWebStoreApi(webStoreState) {
+       import_electron3.ipcMain.handle(channel, async function handleWebStoreIpc(event, ...args) {
+         d3("received %s", channel);
+         const senderOrigin = event.senderFrame?.origin;
+-        if (!senderOrigin || !senderOrigin.startsWith(WEBSTORE_URL)) {
++        if (senderOrigin !== WEBSTORE_URL || event.senderFrame !== event.sender.mainFrame) {
+           d3("ignoring webstore request from %s", senderOrigin);
+           return;
+         }
+@@ -1365,20 +1288,26 @@ function registerWebStoreApi(webStoreState) {
+   handle("chrome.management.getAll", async (event) => {
+     const sessionExtensions = webStoreState.session.extensions || webStoreState.session;
+     const extensions = sessionExtensions.getAllExtensions();
+-    return extensions.map(getExtensionInfo);
++    return extensions.map(getExtensionInfo).concat(webStoreState.getDisabled?.() ?? []);
+   });
+   handle("chrome.management.setEnabled", async (event, id, enabled) => {
+-    return true;
++    if (typeof id !== "string" || !/^[a-p]{32}$/.test(id) || typeof enabled !== "boolean") return false;
++    return webStoreState.onSetEnabled?.(id, enabled, event.senderFrame) ?? false;
+   });
+   handle(
+     "chrome.management.uninstall",
+     async (event, id, options) => {
+-      if (options?.showConfirmDialog) {
+-      }
++      if (typeof id !== "string" || !/^[a-p]{32}$/.test(id)) return Result.INVALID_ID;
+       try {
+-        await uninstallExtension(id, webStoreState);
++        if (webStoreState.onUninstall) {
++          if (!await webStoreState.onUninstall(id, event.senderFrame)) return Result.USER_CANCELLED;
++        } else {
++          await uninstallExtension(id, webStoreState);
++        }
+         queueMicrotask(() => {
+-          event.sender.send("chrome.management.onUninstalled", id);
++          if (!event.sender.isDestroyed() && !event.senderFrame?.isDestroyed() && event.senderFrame?.origin === WEBSTORE_URL) {
++            event.senderFrame.send("chrome.management.onUninstalled", id);
++          }
+         });
+         return Result.SUCCESS;
+       } catch (error) {
+@@ -1398,7 +1327,7 @@ var d4 = (0, import_debug4.default)("electron-chrome-web-store:updater");
+ var SYSTEM_IDLE_DURATION = 1 * 60 * 60 * 1e3;
+ var UPDATE_CHECK_INTERVAL = 5 * 60 * 60 * 1e3;
+ var MIN_UPDATE_INTERVAL = 3 * 60 * 60 * 1e3;
+-var lastUpdateCheck;
++var lastUpdateCheck = new WeakMap();
+ var ALLOWED_UPDATE_URLS = /* @__PURE__ */ new Set(["https://clients2.google.com/service/update2/crx"]);
+ var getSessionId = /* @__PURE__ */ (() => {
+   let sessionId;
+@@ -1429,7 +1358,7 @@ function filterWebStoreExtension(extension) {
+   if (!manifest) return false;
+   return manifest.key && manifest.update_url && ALLOWED_UPDATE_URLS.has(manifest.update_url);
+ }
+-async function fetchAvailableUpdates(extensions) {
++async function fetchAvailableUpdates(extensions, request = fetch) {
+   if (extensions.length === 0) return [];
+   const extensionIds = extensions.map((extension) => extension.id);
+   const extensionMap = extensions.reduce(
+@@ -1464,7 +1393,8 @@ async function fetchAvailableUpdates(extensions) {
+       testsource: process.env.NODE_ENV === "production" ? "" : "electron_dev"
+     }
+   };
+-  const response = await fetch(url, {
++  const response = await request(url, {
++    signal: AbortSignal.timeout(30000),
+     method: "POST",
+     headers: {
+       "content-type": "application/json",
+@@ -1486,63 +1416,93 @@ async function fetchAvailableUpdates(extensions) {
+     return [];
+   }
+   const json = text.substring(prefix.length);
+-  const result = JSON.parse(json);
+-  let updates;
+-  try {
+-    const apps = result?.response?.app || [];
+-    updates = apps.filter((app5) => app5.updatecheck.status === "ok").map((app5) => {
+-      const extensionId = app5.appid;
+-      const extension = extensionMap[extensionId];
+-      const manifest = app5.updatecheck.manifest;
+-      const pkg = manifest.packages.package[0];
+-      return {
+-        extension,
+-        id: extensionId,
+-        version: manifest.version,
+-        name: pkg.name,
+-        url: app5.updatecheck.urls.url[0].codebase
+-      };
+-    }).filter((update) => {
+-      const extension = extensionMap[update.id];
+-      return compareVersions(extension.version, update.version) < 0;
+-    });
+-  } catch (error) {
+-    console.error("Unable to read extension updates response", error);
+-    return [];
++  const result = JSON.parse(json)
++  const updates = []
++  for (const app of result?.response?.app ?? []) {
++    const extension = extensionMap[app.appid]
++    if (!extension || app.updatecheck?.status !== 'ok') continue
++    const { manifest, urls } = app.updatecheck
++    const pkg = manifest?.packages?.package?.[0]
++    if (!storePackage.validVersion(manifest?.version) || compareVersions(extension.version, manifest.version) >= 0 ||
++        !/^[a-f0-9]{64}$/i.test(pkg?.hash_sha256)) continue
++    for (const entry of urls?.url ?? []) {
++      try {
++        const url = storePackage.updateUrl(entry.codebase, pkg.name)
++        updates.push({ extension, id: extension.id, version: manifest.version, url, hash: pkg.hash_sha256 })
++        break
++      } catch {
++        // Omaha can provide multiple mirrors, including non-HTTPS mirrors.
++      }
++    }
+   }
+-  return updates;
++  return updates
+ }
+ async function updateExtension(session, update) {
+   const sessionExtensions = session.extensions || session;
+   const extensionId = update.id;
+   const oldExtension = update.extension;
+   d4("updating %s %s -> %s", extensionId, oldExtension.version, update.version);
+-  const oldVersionDirectoryName = path4.basename(oldExtension.path);
+-  if (!oldVersionDirectoryName.startsWith(oldExtension.version)) {
+-    console.error(
+-      `updateExtension: extension ${extensionId} must conform to versioned directory names`,
+-      {
+-        oldPath: oldExtension.path
++  if (path4.basename(oldExtension.path) !== oldExtension.version + '_0') return
++  const state = updatingSessions.get(session)
++  const owned = () => !state?.signal?.aborted && !state?.isDisabled?.(extensionId)
++  const current = () => owned() && sessionExtensions.getExtension(extensionId)?.path === oldExtension.path && (!update.validApproval || update.validApproval())
++  if (!current()) {
++    if (update.validApproval) throw new Error('Extension update was cancelled')
++    return
++  }
++  // Unloading an extension closes its pages. Only an update the user approved may do that.
++  const busy = () => !update.validApproval && !!state?.isBusy?.(extensionId)
++  if (busy() && state.waiting?.get(extensionId) === update.hash) return
++  const extensionsPath = path4.join(oldExtension.path, '..', '..')
++  await downloadExtensionFromURL(update.url, extensionsPath, extensionId, {
++    update, approved: update.approved, signal: state?.signal, fetch: state?.fetch, mutate: state?.mutate, current,
++    busy: () => {
++      if (!busy()) return false
++      // This version needs no review. Skip its download until the pages close.
++      state.waiting ??= new Map()
++      state.waiting.set(extensionId, update.hash)
++      return true
++    },
++    review: state?.reviewUpdate && ((changes, approved) => {
++      const review = {
++        id: extensionId, path: oldExtension.path, version: update.version, changes,
++        apply: validApproval => updateExtension(session, { ...update, approved, validApproval, review })
+       }
+-    );
+-    d4("skipping %s update due to invalid install path %s", extensionId, oldExtension.path);
+-    return;
+-  }
+-  const extensionsPath = path4.join(oldExtension.path, "..", "..");
+-  const updatePath = await downloadExtensionFromURL(update.url, extensionsPath, extensionId);
+-  d4("downloaded update %s@%s", extensionId, update.version);
+-  if (sessionExtensions.getExtension(extensionId)) {
+-    sessionExtensions.removeExtension(extensionId);
+-    await sessionExtensions.loadExtension(updatePath);
+-    d4("loaded update %s@%s", extensionId, update.version);
+-  }
+-  await fs3.promises.rm(oldExtension.path, { recursive: true, force: true });
++      state.reviewUpdate(review)
++    }),
++    activate: async target => {
++      sessionExtensions.removeExtension(extensionId)
++      if (sessionExtensions.getExtension(extensionId)) throw new Error('Unable to unload this extension.')
++      try {
++        const loaded = await sessionExtensions.loadExtension(target)
++        if (loaded.id !== extensionId || !owned()) {
++          if (sessionExtensions.getExtension(loaded.id)?.path === target) sessionExtensions.removeExtension(loaded.id)
++          throw new Error('Extension update was cancelled')
++        }
++      } catch (error) {
++        if (owned() && !sessionExtensions.getExtension(extensionId)) {
++          try {
++            await sessionExtensions.loadExtension(oldExtension.path)
++          } finally {
++            if (owned()) state?.onUpdateRollback?.(oldExtension, update.review)
++          }
++        }
++        throw error
++      }
++      if (owned() && sessionExtensions.getExtension(extensionId)?.path === target) {
++        await fs3.promises.rm(oldExtension.path, { recursive: true, force: true }).catch(error => d4('could not clean up previous version: %s', error.message))
++      }
++    }
++  })
+ }
+ async function checkForUpdates(session) {
+   const sessionExtensions = session.extensions || session;
+-  const extensions = sessionExtensions.getAllExtensions().filter(filterWebStoreExtension);
++  const state = updatingSessions.get(session);
++  const extensions = sessionExtensions.getAllExtensions().filter((extension) =>
++    filterWebStoreExtension(extension) && (!state || path4.dirname(path4.resolve(extension.path)) === path4.resolve(state.extensionsPath, extension.id))
++  );
+   d4("checking for updates: %s", extensions.map((ext) => `${ext.id}@${ext.version}`).join(","));
+-  const updates = await fetchAvailableUpdates(extensions);
++  const updates = await fetchAvailableUpdates(extensions, state?.fetch);
+   if (!updates || updates.length === 0) {
+     d4("no updates found");
+     return [];
+@@ -1572,43 +1532,36 @@ async function maybeCheckForUpdates(session) {
+     d4('skipping update check while system is in "%s" idle state', idleState);
+     return;
+   }
+-  if (lastUpdateCheck && Date.now() - lastUpdateCheck < MIN_UPDATE_INTERVAL) {
++  if (Date.now() - (lastUpdateCheck.get(session) || 0) < MIN_UPDATE_INTERVAL) {
+     return;
+   }
+-  lastUpdateCheck = Date.now();
+-  void updateExtensions(session);
++  lastUpdateCheck.set(session, Date.now());
++  void updateExtensions(session).catch(error => d4('update check failed: %s', error.message))
+ }
+-async function initUpdater(state) {
+-  const check = () => maybeCheckForUpdates(state.session);
+-  switch (process.platform) {
+-    case "darwin":
+-      import_electron4.app.on("did-become-active", check);
+-      break;
+-    case "win32":
+-    case "linux":
+-      import_electron4.app.on("browser-window-focus", check);
+-      break;
+-  }
+-  const updateIntervalId = setInterval(check, UPDATE_CHECK_INTERVAL);
+-  check();
+-  import_electron4.app.on("before-quit", (event) => {
+-    queueMicrotask(() => {
+-      if (!event.defaultPrevented) {
+-        d4("stopping update checks");
+-        clearInterval(updateIntervalId);
+-      }
++var updatingSessions = new Map();
++var updateTimer;
++function initUpdater(state, signal) {
++  updatingSessions.set(state.session, state);
++  signal?.addEventListener("abort", () => updatingSessions.delete(state.session), { once: true });
++  if (!updateTimer) {
++    const check = () => {
++      for (const session of updatingSessions.keys()) void maybeCheckForUpdates(session);
++    };
++    import_electron4.app.on(process.platform === "darwin" ? "did-become-active" : "browser-window-focus", check);
++    updateTimer = setInterval(check, UPDATE_CHECK_INTERVAL);
++    import_electron4.app.on("before-quit", (event) => {
++      queueMicrotask(() => {
++        if (!event.defaultPrevented) clearInterval(updateTimer);
++      });
+     });
+-  });
++  }
++  void maybeCheckForUpdates(state.session);
+ }
+-
+ // src/browser/index.ts
+ function resolvePreloadPath(modulePath) {
+   try {
+     return (0, import_node_module.createRequire)(__dirname).resolve("electron-chrome-web-store/preload");
+-  } catch (error) {
+-    if (process.env.NODE_ENV !== "production") {
+-      console.error(error);
+-    }
++  } catch {
+   }
+   const preloadFilename = "chrome-web-store.preload.js";
+   if (modulePath) {
+@@ -1635,7 +1588,17 @@ async function installChromeWebStore(opts = {}) {
+     allowlist: opts.allowlist ? new Set(opts.allowlist) : void 0,
+     denylist: opts.denylist ? new Set(opts.denylist) : void 0,
+     minimumManifestVersion,
+-    beforeInstall
++    beforeInstall,
++    signal: opts.signal,
++    fetch: opts.fetch,
++    mutate: opts.mutate,
++    isDisabled: opts.isDisabled,
++    isBusy: opts.isBusy,
++    getDisabled: opts.getDisabled,
++    onSetEnabled: opts.onSetEnabled,
++    reviewUpdate: opts.reviewUpdate,
++    onUpdateRollback: opts.onUpdateRollback,
++    onUninstall: opts.onUninstall
+   };
+   const preloadPath = resolvePreloadPath(opts.modulePath);
+   if ("registerPreloadScript" in session) {
+@@ -1654,13 +1617,17 @@ async function installChromeWebStore(opts = {}) {
+       )
+     );
+   }
++  if (opts.signal?.aborted) return;
+   registerWebStoreApi(webStoreState);
++  opts.signal?.addEventListener("abort", () => {
++    for (const handlers of handledIpcChannels.values()) handlers.delete(session);
++  }, { once: true });
+   await import_electron5.app.whenReady();
+   if (loadExtensions) {
+-    await loadAllExtensions(session, extensionsPath, { allowUnpacked: allowUnpackedExtensions });
++    await loadAllExtensions(session, extensionsPath, { allowUnpacked: allowUnpackedExtensions, shouldLoad: opts.shouldLoad });
+   }
+-  if (autoUpdate) {
+-    void initUpdater(webStoreState);
++  if (autoUpdate && !opts.signal?.aborted) {
++    initUpdater(webStoreState, opts.signal);
+   }
+ }
+ // Annotate the CommonJS export names for ESM import in node:
+diff --git a/dist/esm/browser/index.mjs b/dist/esm/browser/index.mjs
+index 85ba0e0023ea491e8d07b9a8effd01cfc89ee977..b0b858cff8056d006482d40189954ff547de615e 100644
+--- a/dist/esm/browser/index.mjs
++++ b/dist/esm/browser/index.mjs
+@@ -24,9 +24,9 @@ var getChromeVersion = () => process.versions.chrome || "131.0.6778.109";
+ function compareVersions(version1, version2) {
+   const v1 = version1.split(".").map(Number);
+   const v2 = version2.split(".").map(Number);
+-  for (let i = 0; i < 3; i++) {
+-    if (v1[i] > v2[i]) return 1;
+-    if (v1[i] < v2[i]) return -1;
++  for (let i = 0; i < 4; i++) {
++    const diff = (v1[i] ?? 0) - (v2[i] ?? 0)
++    if (diff) return Math.sign(diff)
+   }
+   return 0;
+ }
+@@ -77,18 +77,13 @@ var WebGlStatus = {
+   WEBGL_ALLOWED: "webgl_allowed",
+   WEBGL_BLOCKED: "webgl_blocked"
+ };
+-
+ // src/browser/installer.ts
+ import * as fs2 from "node:fs";
+-import * as os from "node:os";
+ import * as path3 from "node:path";
+-import { Readable } from "node:stream";
+-import { pipeline } from "node:stream/promises";
+ import { session as electronSession } from "electron";
+-import AdmZip from "adm-zip";
+ import debug2 from "debug";
+ import Pbf from "pbf";
+-
++import storePackage from "../../verified-store.cjs"
+ // src/browser/crx3.ts
+ function readCrxFileHeader(pbf, end) {
+   return pbf.readFields(
+@@ -169,7 +164,7 @@ async function extensionSearch(dirPath, depth = 0) {
+   const results = [];
+   const dirEntries = await fs.promises.readdir(dirPath, { withFileTypes: true });
+   for (const entry of dirEntries) {
+-    if (entry.isDirectory()) {
++    if (entry.isDirectory() && !entry.name.startsWith(".openarc-install-")) {
+       if (await manifestExists(path2.join(dirPath, entry.name))) {
+         results.push(path2.join(dirPath, entry.name));
+       } else {
+@@ -239,6 +234,7 @@ async function loadAllExtensions(session, extensionsPath, options = {}) {
+   d("discovered %d extension(s) in %s", extensions.length, extensionsPath);
+   for (const ext of extensions) {
+     try {
++      if (options.shouldLoad && !options.shouldLoad(ext.path, ext.id, ext.manifest)) continue;
+       let extension;
+       if (ext.type === "store") {
+         const existingExt = sessionExtensions.getExtension(ext.id);
+@@ -276,7 +272,7 @@ var d2 = debug2("electron-chrome-web-store:installer");
+ function getExtensionCrxURL(extensionId) {
+   const url = new URL("https://clients2.google.com/service/update2/crx");
+   url.searchParams.append("response", "redirect");
+-  url.searchParams.append("acceptformat", ["crx2", "crx3"].join(","));
++  url.searchParams.append("acceptformat", "crx3");
+   const x = new URLSearchParams();
+   x.append("id", extensionId);
+   x.append("uc", "");
+@@ -285,122 +281,57 @@ function getExtensionCrxURL(extensionId) {
+   return url.toString();
+ }
+ function parseCrx(buffer) {
+-  const magicNumber = buffer.toString("utf8", 0, 4);
+-  if (magicNumber !== "Cr24") {
+-    throw new Error("Invalid CRX format");
+-  }
+-  const version = buffer.readUInt32LE(4);
+-  const headerSize = buffer.readUInt32LE(8);
+-  const header = buffer.subarray(12, 12 + headerSize);
+-  const contents = buffer.subarray(12 + headerSize);
+-  let extensionId;
+-  let publicKey;
+-  if (version === 2) {
+-    const pubKeyLength = buffer.readUInt32LE(8);
+-    const sigLength = buffer.readUInt32LE(12);
+-    publicKey = buffer.subarray(16, 16 + pubKeyLength);
+-    extensionId = generateId(publicKey.toString("base64"));
+-  } else {
+-    const crxFileHeader = readCrxFileHeader(new Pbf(header));
+-    const crxSignedData = readSignedData(new Pbf(crxFileHeader.signed_header_data));
+-    const declaredCrxId = crxSignedData.crx_id ? convertHexadecimalToIDAlphabet(crxSignedData.crx_id.toString("hex")) : null;
+-    if (!declaredCrxId) {
+-      throw new Error("Invalid CRX signed data");
+-    }
+-    const keyProof = crxFileHeader.sha256_with_rsa.find((proof) => {
+-      const crxId = proof.public_key ? generateId(proof.public_key.toString("base64")) : null;
+-      return crxId === declaredCrxId;
+-    });
+-    if (!keyProof) {
+-      throw new Error("Invalid CRX key");
+-    }
+-    extensionId = declaredCrxId;
+-    publicKey = keyProof.public_key;
+-  }
+-  return {
+-    extensionId,
+-    version,
+-    header,
+-    contents,
+-    publicKey
+-  };
+-}
+-async function unpackCrx(crx, destPath) {
+-  const zip = new AdmZip(crx.contents);
+-  zip.extractAllTo(destPath, true);
+-  const manifestPath = path3.join(destPath, "manifest.json");
+-  const manifestContent = await fs2.promises.readFile(manifestPath, "utf8");
+-  const manifest = JSON.parse(manifestContent);
+-  manifest.key = crx.publicKey.toString("base64");
+-  await fs2.promises.writeFile(manifestPath, JSON.stringify(manifest, null, 2));
+-  return manifest;
+-}
+-async function readCrx(crxPath) {
+-  const crxBuffer = await fs2.promises.readFile(crxPath);
+-  return parseCrx(crxBuffer);
+-}
+-async function downloadCrx(url, dest) {
+-  const response = await fetch(url);
+-  if (!response.ok) {
+-    throw new Error("Failed to download extension");
+-  }
+-  const fileStream = fs2.createWriteStream(dest);
+-  const downloadStream = Readable.fromWeb(response.body);
+-  await pipeline(downloadStream, fileStream);
+-}
+-async function downloadExtensionFromURL(url, extensionsDir, expectedExtensionId) {
+-  d2("downloading %s", url);
+-  const installUuid = crypto.randomUUID();
+-  const crxPath = path3.join(os.tmpdir(), `electron-cws-download_${installUuid}.crx`);
+-  try {
+-    await downloadCrx(url, crxPath);
+-    const crx = await readCrx(crxPath);
+-    if (expectedExtensionId && expectedExtensionId !== crx.extensionId) {
+-      throw new Error(
+-        `CRX mismatches expected extension ID: ${expectedExtensionId} !== ${crx.extensionId}`
+-      );
+-    }
+-    const unpackedPath = path3.join(extensionsDir, crx.extensionId, installUuid);
+-    await fs2.promises.mkdir(unpackedPath, { recursive: true });
+-    const manifest = await unpackCrx(crx, unpackedPath);
+-    if (!manifest.version) {
+-      throw new Error("Installed extension is missing manifest version");
+-    }
+-    const versionedPath = path3.join(extensionsDir, crx.extensionId, `${manifest.version}_0`);
+-    await fs2.promises.rename(unpackedPath, versionedPath);
+-    return versionedPath;
+-  } finally {
+-    await fs2.promises.rm(crxPath, { force: true });
+-  }
+-}
+-async function downloadExtension(extensionId, extensionsDir) {
+-  const url = getExtensionCrxURL(extensionId);
+-  return await downloadExtensionFromURL(url, extensionsDir, extensionId);
++  if (buffer.length < 13 || buffer.toString('utf8', 0, 4) !== 'Cr24' || buffer.readUInt32LE(4) !== 3) throw new Error('Invalid CRX3 format')
++  const size = buffer.readUInt32LE(8)
++  if (!size || size >= buffer.length - 12) throw new Error('Invalid CRX header size')
++  const header = readCrxFileHeader(new Pbf(buffer.subarray(12, 12 + size)))
++  if (!header.signed_header_data?.length) throw new Error('Invalid CRX signed data')
++  const id = readSignedData(new Pbf(header.signed_header_data)).crx_id
++  const contents = buffer.subarray(12 + size)
++  const publicKey = storePackage.verifyCrx(header, id, contents)
++  return { extensionId: convertHexadecimalToIDAlphabet(Buffer.from(id).toString('hex')), contents, publicKey }
++}
++function downloadExtensionFromURL(url, extensionsDir, expectedExtensionId, options) {
++  return storePackage.install({ url, directory: extensionsDir, expectedId: expectedExtensionId, parseCrx, ...options, fetch: options?.fetch || fetch })
++}
++function downloadExtension(extensionId, extensionsDir, options) {
++  return downloadExtensionFromURL(getExtensionCrxURL(extensionId), extensionsDir, extensionId, options)
+ }
+ async function installExtension(extensionId, opts = {}) {
+   d2("installing %s", extensionId);
+   const session = opts.session || electronSession.defaultSession;
+   const sessionExtensions = session.extensions || session;
+   const extensionsPath = opts.extensionsPath || getDefaultExtensionsPath();
+-  const existingExtension = sessionExtensions.getExtension(extensionId);
+-  if (existingExtension) {
+-    d2("%s already loaded", extensionId);
+-    return existingExtension;
+-  }
+-  const existingExtensionInfo = await findExtensionInstall(extensionId, extensionsPath);
+-  if (existingExtensionInfo && existingExtensionInfo.type === "store") {
+-    d2("%s already installed", extensionId);
+-    return await sessionExtensions.loadExtension(
+-      existingExtensionInfo.path,
+-      opts.loadExtensionOptions
+-    );
++  if (!/^[a-p]{32}$/.test(extensionId)) throw new Error('Invalid extension ID')
++  const current = () => !opts.signal?.aborted && !opts.isDisabled?.(extensionId) && (!opts.stillValid || opts.stillValid())
++  if (!current()) throw new Error('Extension installation was cancelled')
++  const existing = sessionExtensions.getExtension(extensionId)
++  if (existing) return existing
++  const saved = await findExtensionInstall(extensionId, extensionsPath)
++  const activate = async path => {
++    const loaded = await sessionExtensions.loadExtension(path, opts.loadExtensionOptions)
++    if (loaded.id !== extensionId || opts.signal?.aborted) {
++      if (sessionExtensions.getExtension(loaded.id)?.path === path) sessionExtensions.removeExtension(loaded.id)
++      throw new Error('Could not load the requested extension')
++    }
++    return loaded
++  }
++  if (saved?.type === 'store') {
++    const restore = async () => {
++      if (saved.id !== extensionId) throw new Error('Incorrect saved extension ID')
++      if (opts.approved) storePackage.checkAccess(opts.approved, await storePackage.originalManifest(saved.path))
++      if (!current()) throw new Error('Extension installation was cancelled')
++      return sessionExtensions.getExtension(extensionId) || activate(saved.path)
++    }
++    return opts.mutate ? opts.mutate(restore) : restore()
+   }
+-  const extensionPath = await downloadExtension(extensionId, extensionsPath);
+-  const extension = await sessionExtensions.loadExtension(extensionPath, opts.loadExtensionOptions);
+-  d2("installed %s", extensionId);
+-  return extension;
++  return downloadExtension(extensionId, extensionsPath, {
++    approved: opts.approved, signal: opts.signal, fetch: opts.fetch, mutate: opts.mutate, activate,
++    current: () => current() && !sessionExtensions.getExtension(extensionId)
++  })
+ }
+ async function uninstallExtension(extensionId, opts = {}) {
++  if (!/^[a-p]{32}$/.test(extensionId)) throw new Error('Invalid extension ID')
+   d2("uninstalling %s", extensionId);
+   const session = opts.session || electronSession.defaultSession;
+   const sessionExtensions = session.extensions || session;
+@@ -455,6 +386,7 @@ function getExtensionInstallStatus(state, extensionId, manifest) {
+   if (manifest && manifest.manifest_version < state.minimumManifestVersion) {
+     return ExtensionInstallStatus.DEPRECATED_MANIFEST_VERSION;
+   }
++  if (state.isDisabled?.(extensionId)) return ExtensionInstallStatus.DISABLED;
+   if (state.denylist?.has(extensionId)) {
+     return ExtensionInstallStatus.BLOCKED_BY_POLICY;
+   }
+@@ -473,11 +405,11 @@ function getExtensionInstallStatus(state, extensionId, manifest) {
+   return ExtensionInstallStatus.ENABLED;
+ }
+ async function beginInstall({ sender, senderFrame }, state, details) {
+-  const extensionId = details.id;
++  const extensionId = details?.id;
++  if (typeof extensionId !== "string" || !/^[a-p]{32}$/.test(extensionId)) return { result: Result.INVALID_ID };
++  if (state.installing.has(extensionId)) return { result: Result.INSTALL_IN_PROGRESS };
++  state.installing.add(extensionId);
+   try {
+-    if (state.installing.has(extensionId)) {
+-      return { result: Result.INSTALL_IN_PROGRESS };
+-    }
+     let manifest;
+     try {
+       manifest = JSON.parse(details.manifest);
+@@ -496,20 +428,6 @@ async function beginInstall({ sender, senderFrame }, state, details) {
+         return { result: Result.UNKNOWN_ERROR };
+       }
+     }
+-    let iconUrl;
+-    try {
+-      iconUrl = new URL(details.iconUrl);
+-    } catch {
+-      return { result: Result.INVALID_ICON_URL };
+-    }
+-    let icon;
+-    try {
+-      const response = await fetch(iconUrl.href);
+-      const imageBuffer = Buffer.from(await response.arrayBuffer());
+-      icon = nativeImage.createFromBuffer(imageBuffer);
+-    } catch {
+-      return { result: Result.ICON_ERROR };
+-    }
+     const browserWindow = BrowserWindow.fromWebContents(sender);
+     if (!senderFrame || senderFrame.isDestroyed()) {
+       return { result: Result.UNKNOWN_ERROR };
+@@ -519,7 +437,7 @@ async function beginInstall({ sender, senderFrame }, state, details) {
+         id: extensionId,
+         localizedName: details.localizedName,
+         manifest,
+-        icon,
++        icon: nativeImage.createEmpty(),
+         frame: senderFrame,
+         browserWindow: browserWindow || void 0
+       });
+@@ -529,8 +447,13 @@ async function beginInstall({ sender, senderFrame }, state, details) {
+         return { result: Result.USER_CANCELLED };
+       }
+     }
+-    state.installing.add(extensionId);
+-    await installExtension(extensionId, state);
++    if (sender.isDestroyed() || senderFrame.isDestroyed() || senderFrame !== sender.mainFrame || senderFrame.origin !== WEBSTORE_URL || state.signal?.aborted) {
++      return { result: Result.USER_CANCELLED };
++    }
++    await installExtension(extensionId, {
++      ...state, approved: manifest,
++      stillValid: () => !sender.isDestroyed() && !senderFrame.isDestroyed() && senderFrame === sender.mainFrame && senderFrame.origin === WEBSTORE_URL
++    })
+     return { result: Result.SUCCESS };
+   } catch (error) {
+     console.error("Extension installation failed:", error);
+@@ -552,7 +475,7 @@ function registerWebStoreApi(webStoreState) {
+       ipcMain.handle(channel, async function handleWebStoreIpc(event, ...args) {
+         d3("received %s", channel);
+         const senderOrigin = event.senderFrame?.origin;
+-        if (!senderOrigin || !senderOrigin.startsWith(WEBSTORE_URL)) {
++        if (senderOrigin !== WEBSTORE_URL || event.senderFrame !== event.sender.mainFrame) {
+           d3("ignoring webstore request from %s", senderOrigin);
+           return;
+         }
+@@ -642,20 +565,26 @@ function registerWebStoreApi(webStoreState) {
+   handle("chrome.management.getAll", async (event) => {
+     const sessionExtensions = webStoreState.session.extensions || webStoreState.session;
+     const extensions = sessionExtensions.getAllExtensions();
+-    return extensions.map(getExtensionInfo);
++    return extensions.map(getExtensionInfo).concat(webStoreState.getDisabled?.() ?? []);
+   });
+   handle("chrome.management.setEnabled", async (event, id, enabled) => {
+-    return true;
++    if (typeof id !== "string" || !/^[a-p]{32}$/.test(id) || typeof enabled !== "boolean") return false;
++    return webStoreState.onSetEnabled?.(id, enabled, event.senderFrame) ?? false;
+   });
+   handle(
+     "chrome.management.uninstall",
+     async (event, id, options) => {
+-      if (options?.showConfirmDialog) {
+-      }
++      if (typeof id !== "string" || !/^[a-p]{32}$/.test(id)) return Result.INVALID_ID;
+       try {
+-        await uninstallExtension(id, webStoreState);
++        if (webStoreState.onUninstall) {
++          if (!await webStoreState.onUninstall(id, event.senderFrame)) return Result.USER_CANCELLED;
++        } else {
++          await uninstallExtension(id, webStoreState);
++        }
+         queueMicrotask(() => {
+-          event.sender.send("chrome.management.onUninstalled", id);
++          if (!event.sender.isDestroyed() && !event.senderFrame?.isDestroyed() && event.senderFrame?.origin === WEBSTORE_URL) {
++            event.senderFrame.send("chrome.management.onUninstalled", id);
++          }
+         });
+         return Result.SUCCESS;
+       } catch (error) {
+@@ -675,7 +604,7 @@ var d4 = debug4("electron-chrome-web-store:updater");
+ var SYSTEM_IDLE_DURATION = 1 * 60 * 60 * 1e3;
+ var UPDATE_CHECK_INTERVAL = 5 * 60 * 60 * 1e3;
+ var MIN_UPDATE_INTERVAL = 3 * 60 * 60 * 1e3;
+-var lastUpdateCheck;
++var lastUpdateCheck = new WeakMap();
+ var ALLOWED_UPDATE_URLS = /* @__PURE__ */ new Set(["https://clients2.google.com/service/update2/crx"]);
+ var getSessionId = /* @__PURE__ */ (() => {
+   let sessionId;
+@@ -706,7 +635,7 @@ function filterWebStoreExtension(extension) {
+   if (!manifest) return false;
+   return manifest.key && manifest.update_url && ALLOWED_UPDATE_URLS.has(manifest.update_url);
+ }
+-async function fetchAvailableUpdates(extensions) {
++async function fetchAvailableUpdates(extensions, request = fetch) {
+   if (extensions.length === 0) return [];
+   const extensionIds = extensions.map((extension) => extension.id);
+   const extensionMap = extensions.reduce(
+@@ -741,7 +670,8 @@ async function fetchAvailableUpdates(extensions) {
+       testsource: process.env.NODE_ENV === "production" ? "" : "electron_dev"
+     }
+   };
+-  const response = await fetch(url, {
++  const response = await request(url, {
++    signal: AbortSignal.timeout(30000),
+     method: "POST",
+     headers: {
+       "content-type": "application/json",
+@@ -763,63 +693,93 @@ async function fetchAvailableUpdates(extensions) {
+     return [];
+   }
+   const json = text.substring(prefix.length);
+-  const result = JSON.parse(json);
+-  let updates;
+-  try {
+-    const apps = result?.response?.app || [];
+-    updates = apps.filter((app5) => app5.updatecheck.status === "ok").map((app5) => {
+-      const extensionId = app5.appid;
+-      const extension = extensionMap[extensionId];
+-      const manifest = app5.updatecheck.manifest;
+-      const pkg = manifest.packages.package[0];
+-      return {
+-        extension,
+-        id: extensionId,
+-        version: manifest.version,
+-        name: pkg.name,
+-        url: app5.updatecheck.urls.url[0].codebase
+-      };
+-    }).filter((update) => {
+-      const extension = extensionMap[update.id];
+-      return compareVersions(extension.version, update.version) < 0;
+-    });
+-  } catch (error) {
+-    console.error("Unable to read extension updates response", error);
+-    return [];
++  const result = JSON.parse(json)
++  const updates = []
++  for (const app of result?.response?.app ?? []) {
++    const extension = extensionMap[app.appid]
++    if (!extension || app.updatecheck?.status !== 'ok') continue
++    const { manifest, urls } = app.updatecheck
++    const pkg = manifest?.packages?.package?.[0]
++    if (!storePackage.validVersion(manifest?.version) || compareVersions(extension.version, manifest.version) >= 0 ||
++        !/^[a-f0-9]{64}$/i.test(pkg?.hash_sha256)) continue
++    for (const entry of urls?.url ?? []) {
++      try {
++        const url = storePackage.updateUrl(entry.codebase, pkg.name)
++        updates.push({ extension, id: extension.id, version: manifest.version, url, hash: pkg.hash_sha256 })
++        break
++      } catch {
++        // Omaha can provide multiple mirrors, including non-HTTPS mirrors.
++      }
++    }
+   }
+-  return updates;
++  return updates
+ }
+ async function updateExtension(session, update) {
+   const sessionExtensions = session.extensions || session;
+   const extensionId = update.id;
+   const oldExtension = update.extension;
+   d4("updating %s %s -> %s", extensionId, oldExtension.version, update.version);
+-  const oldVersionDirectoryName = path4.basename(oldExtension.path);
+-  if (!oldVersionDirectoryName.startsWith(oldExtension.version)) {
+-    console.error(
+-      `updateExtension: extension ${extensionId} must conform to versioned directory names`,
+-      {
+-        oldPath: oldExtension.path
++  if (path4.basename(oldExtension.path) !== oldExtension.version + '_0') return
++  const state = updatingSessions.get(session)
++  const owned = () => !state?.signal?.aborted && !state?.isDisabled?.(extensionId)
++  const current = () => owned() && sessionExtensions.getExtension(extensionId)?.path === oldExtension.path && (!update.validApproval || update.validApproval())
++  if (!current()) {
++    if (update.validApproval) throw new Error('Extension update was cancelled')
++    return
++  }
++  // Unloading an extension closes its pages. Only an update the user approved may do that.
++  const busy = () => !update.validApproval && !!state?.isBusy?.(extensionId)
++  if (busy() && state.waiting?.get(extensionId) === update.hash) return
++  const extensionsPath = path4.join(oldExtension.path, '..', '..')
++  await downloadExtensionFromURL(update.url, extensionsPath, extensionId, {
++    update, approved: update.approved, signal: state?.signal, fetch: state?.fetch, mutate: state?.mutate, current,
++    busy: () => {
++      if (!busy()) return false
++      // This version needs no review. Skip its download until the pages close.
++      state.waiting ??= new Map()
++      state.waiting.set(extensionId, update.hash)
++      return true
++    },
++    review: state?.reviewUpdate && ((changes, approved) => {
++      const review = {
++        id: extensionId, path: oldExtension.path, version: update.version, changes,
++        apply: validApproval => updateExtension(session, { ...update, approved, validApproval, review })
+       }
+-    );
+-    d4("skipping %s update due to invalid install path %s", extensionId, oldExtension.path);
+-    return;
+-  }
+-  const extensionsPath = path4.join(oldExtension.path, "..", "..");
+-  const updatePath = await downloadExtensionFromURL(update.url, extensionsPath, extensionId);
+-  d4("downloaded update %s@%s", extensionId, update.version);
+-  if (sessionExtensions.getExtension(extensionId)) {
+-    sessionExtensions.removeExtension(extensionId);
+-    await sessionExtensions.loadExtension(updatePath);
+-    d4("loaded update %s@%s", extensionId, update.version);
+-  }
+-  await fs3.promises.rm(oldExtension.path, { recursive: true, force: true });
++      state.reviewUpdate(review)
++    }),
++    activate: async target => {
++      sessionExtensions.removeExtension(extensionId)
++      if (sessionExtensions.getExtension(extensionId)) throw new Error('Unable to unload this extension.')
++      try {
++        const loaded = await sessionExtensions.loadExtension(target)
++        if (loaded.id !== extensionId || !owned()) {
++          if (sessionExtensions.getExtension(loaded.id)?.path === target) sessionExtensions.removeExtension(loaded.id)
++          throw new Error('Extension update was cancelled')
++        }
++      } catch (error) {
++        if (owned() && !sessionExtensions.getExtension(extensionId)) {
++          try {
++            await sessionExtensions.loadExtension(oldExtension.path)
++          } finally {
++            if (owned()) state?.onUpdateRollback?.(oldExtension, update.review)
++          }
++        }
++        throw error
++      }
++      if (owned() && sessionExtensions.getExtension(extensionId)?.path === target) {
++        await fs3.promises.rm(oldExtension.path, { recursive: true, force: true }).catch(error => d4('could not clean up previous version: %s', error.message))
++      }
++    }
++  })
+ }
+ async function checkForUpdates(session) {
+   const sessionExtensions = session.extensions || session;
+-  const extensions = sessionExtensions.getAllExtensions().filter(filterWebStoreExtension);
++  const state = updatingSessions.get(session);
++  const extensions = sessionExtensions.getAllExtensions().filter((extension) =>
++    filterWebStoreExtension(extension) && (!state || path4.dirname(path4.resolve(extension.path)) === path4.resolve(state.extensionsPath, extension.id))
++  );
+   d4("checking for updates: %s", extensions.map((ext) => `${ext.id}@${ext.version}`).join(","));
+-  const updates = await fetchAvailableUpdates(extensions);
++  const updates = await fetchAvailableUpdates(extensions, state?.fetch);
+   if (!updates || updates.length === 0) {
+     d4("no updates found");
+     return [];
+@@ -849,43 +809,36 @@ async function maybeCheckForUpdates(session) {
+     d4('skipping update check while system is in "%s" idle state', idleState);
+     return;
+   }
+-  if (lastUpdateCheck && Date.now() - lastUpdateCheck < MIN_UPDATE_INTERVAL) {
++  if (Date.now() - (lastUpdateCheck.get(session) || 0) < MIN_UPDATE_INTERVAL) {
+     return;
+   }
+-  lastUpdateCheck = Date.now();
+-  void updateExtensions(session);
+-}
+-async function initUpdater(state) {
+-  const check = () => maybeCheckForUpdates(state.session);
+-  switch (process.platform) {
+-    case "darwin":
+-      app3.on("did-become-active", check);
+-      break;
+-    case "win32":
+-    case "linux":
+-      app3.on("browser-window-focus", check);
+-      break;
+-  }
+-  const updateIntervalId = setInterval(check, UPDATE_CHECK_INTERVAL);
+-  check();
+-  app3.on("before-quit", (event) => {
+-    queueMicrotask(() => {
+-      if (!event.defaultPrevented) {
+-        d4("stopping update checks");
+-        clearInterval(updateIntervalId);
+-      }
++  lastUpdateCheck.set(session, Date.now());
++  void updateExtensions(session).catch(error => d4('update check failed: %s', error.message))
++}
++var updatingSessions = new Map();
++var updateTimer;
++function initUpdater(state, signal) {
++  updatingSessions.set(state.session, state);
++  signal?.addEventListener("abort", () => updatingSessions.delete(state.session), { once: true });
++  if (!updateTimer) {
++    const check = () => {
++      for (const session of updatingSessions.keys()) void maybeCheckForUpdates(session);
++    };
++    app3.on(process.platform === "darwin" ? "did-become-active" : "browser-window-focus", check);
++    updateTimer = setInterval(check, UPDATE_CHECK_INTERVAL);
++    app3.on("before-quit", (event) => {
++      queueMicrotask(() => {
++        if (!event.defaultPrevented) clearInterval(updateTimer);
++      });
+     });
+-  });
++  }
++  void maybeCheckForUpdates(state.session);
+ }
+-
+ // src/browser/index.ts
+ function resolvePreloadPath(modulePath) {
+   try {
+     return createRequire(import.meta.dirname).resolve("electron-chrome-web-store/preload");
+-  } catch (error) {
+-    if (process.env.NODE_ENV !== "production") {
+-      console.error(error);
+-    }
++  } catch {
+   }
+   const preloadFilename = "chrome-web-store.preload.js";
+   if (modulePath) {
+@@ -912,7 +865,17 @@ async function installChromeWebStore(opts = {}) {
+     allowlist: opts.allowlist ? new Set(opts.allowlist) : void 0,
+     denylist: opts.denylist ? new Set(opts.denylist) : void 0,
+     minimumManifestVersion,
+-    beforeInstall
++    beforeInstall,
++    signal: opts.signal,
++    fetch: opts.fetch,
++    mutate: opts.mutate,
++    isDisabled: opts.isDisabled,
++    isBusy: opts.isBusy,
++    getDisabled: opts.getDisabled,
++    onSetEnabled: opts.onSetEnabled,
++    reviewUpdate: opts.reviewUpdate,
++    onUpdateRollback: opts.onUpdateRollback,
++    onUninstall: opts.onUninstall
+   };
+   const preloadPath = resolvePreloadPath(opts.modulePath);
+   if ("registerPreloadScript" in session) {
+@@ -931,13 +894,17 @@ async function installChromeWebStore(opts = {}) {
+       )
+     );
+   }
++  if (opts.signal?.aborted) return;
+   registerWebStoreApi(webStoreState);
++  opts.signal?.addEventListener("abort", () => {
++    for (const handlers of handledIpcChannels.values()) handlers.delete(session);
++  }, { once: true });
+   await app4.whenReady();
+   if (loadExtensions) {
+-    await loadAllExtensions(session, extensionsPath, { allowUnpacked: allowUnpackedExtensions });
++    await loadAllExtensions(session, extensionsPath, { allowUnpacked: allowUnpackedExtensions, shouldLoad: opts.shouldLoad });
+   }
+-  if (autoUpdate) {
+-    void initUpdater(webStoreState);
++  if (autoUpdate && !opts.signal?.aborted) {
++    initUpdater(webStoreState, opts.signal);
+   }
+ }
+ export {
+diff --git a/dist/types/browser/index.d.ts b/dist/types/browser/index.d.ts
+index 895f30373eeba990a9bb4063d7c76b89bbe36988..a5118f332961acf4a76e681e9f9c5160123d7fa8 100644
+--- a/dist/types/browser/index.d.ts
++++ b/dist/types/browser/index.d.ts
+@@ -2,6 +2,13 @@ export { loadAllExtensions } from './loader';
+ export { installExtension, uninstallExtension, downloadExtension } from './installer';
+ export { updateExtensions } from './updater';
+ import { BeforeInstall, ExtensionId } from './types';
++export interface ExtensionUpdateReview {
++    id: string
++    path: string
++    version: string
++    changes: { permissions: string[]; origins: string[]; optionalOrigins: string[]; connections: string[] }
++    apply: (validApproval: () => boolean) => Promise<void>
++}
+ interface ElectronChromeWebStoreOptions {
+     /**
+      * Session to enable the Chrome Web Store in.
+@@ -42,6 +49,19 @@ interface ElectronChromeWebStoreOptions {
+      * Whether extensions should auto-update.
+      */
+     autoUpdate?: boolean;
++    signal?: AbortSignal;
++    /** Network requests for installs and updates. Defaults to Node's fetch, which ignores the session's proxy. */
++    fetch?: (url: string, init?: RequestInit) => Promise<Response>;
++    mutate?: <T>(operation: () => Promise<T>) => Promise<T>
++    shouldLoad?: (directory: string, id: string | undefined, manifest: chrome.runtime.Manifest) => boolean;
++    isDisabled?: (id: string) => boolean;
++    /** True while an automatic update would close something the user has open. */
++    isBusy?: (id: string) => boolean;
++    getDisabled?: () => Array<{ id: string; name: string; version: string; enabled: false }>;
++    onSetEnabled?: (id: string, enabled: boolean, frame: Electron.WebFrameMain) => Promise<boolean>;
++    onUpdateRollback?: (previous: Electron.Extension, review?: ExtensionUpdateReview) => void
++    reviewUpdate?: (review: ExtensionUpdateReview) => void
++    onUninstall?: (id: string, frame: Electron.WebFrameMain) => Promise<boolean>;
+     /**
+      * Minimum supported version of Chrome extensions.
+      * Defaults to 3.
+diff --git a/dist/types/browser/installer.d.ts b/dist/types/browser/installer.d.ts
+index 174f9d4c3f573712c30f647c6e1493512cb82732..c02634eded323a89e408a1568a2deb8158178c06 100644
+--- a/dist/types/browser/installer.d.ts
++++ b/dist/types/browser/installer.d.ts
+@@ -2,7 +2,10 @@ export declare function downloadExtensionFromURL(url: string, extensionsDir: str
+ /**
+  * Download and unpack extension to the given extensions directory.
+  */
+-export declare function downloadExtension(extensionId: string, extensionsDir: string): Promise<string>;
++export declare function downloadExtension(extensionId: string, extensionsDir: string, options?: {
++    fetch?: (url: string, init?: RequestInit) => Promise<Response>;
++    signal?: AbortSignal;
++}): Promise<string>;
+ interface CommonExtensionOptions {
+     /** Session to load extensions into. */
+     session?: Electron.Session;
+@@ -13,6 +16,10 @@ interface CommonExtensionOptions {
+     extensionsPath?: string;
+ }
+ interface InstallExtensionOptions extends CommonExtensionOptions {
++    signal?: AbortSignal
++    fetch?: (url: string, init?: RequestInit) => Promise<Response>
++    isDisabled?: (id: string) => boolean
++    mutate?: <T>(operation: () => Promise<T>) => Promise<T>
+     /** Options for loading the extension. */
+     loadExtensionOptions?: Electron.LoadExtensionOptions;
+ }
+diff --git a/dist/verified-store.cjs b/dist/verified-store.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a481fd1d89506f19d020f9a65b78fd4d386ef4d0
+--- /dev/null
++++ b/dist/verified-store.cjs
+@@ -0,0 +1,151 @@
++const crypto = require('node:crypto')
++const fs = require('node:fs/promises')
++const { createWriteStream } = require('node:fs')
++const path = require('node:path')
++const { pipeline } = require('node:stream/promises')
++const AdmZip = require('adm-zip')
++
++// Chromium components/crx_file/crx_verifier.cc, kPublisherKeyHash (production Web Store).
++const storeKey = '61f7f2a6bfcf74cd0bc1fe2497cc9b04254c658f79f2145392867ea8366367cf'
++const digest = data => crypto.createHash('sha256').update(data).digest('hex')
++const published = 'openarc-published-manifest.json'
++const reserved = new Set([published, 'openarc-content.js', 'openarc-localized-css.json', 'openarc-locale-fallback.json'])
++
++function verifyCrx(header, id, contents) {
++  if (id?.length !== 16 || !header.signed_header_data?.length) throw new Error('Invalid CRX identity')
++  const length = Buffer.alloc(4)
++  length.writeUInt32LE(header.signed_header_data.length)
++  let author
++  let publisher = false
++  for (const [type, proofs] of [['rsa', header.sha256_with_rsa], ['ec', header.sha256_with_ecdsa]]) {
++    for (const proof of proofs) {
++      if (!proof.public_key?.length || !proof.signature?.length) throw new Error('Incomplete CRX proof')
++      const der = Buffer.from(proof.public_key)
++      const key = crypto.createPublicKey({ key: der, type: 'spki', format: 'der' })
++      const verifier = crypto.createVerify('sha256').update('CRX3 SignedData\0').update(length).update(header.signed_header_data).update(contents)
++      if (key.asymmetricKeyType !== type || !verifier.verify(key, proof.signature)) throw new Error('Invalid CRX signature')
++      const hash = digest(der)
++      if (hash === storeKey) publisher = true
++      if (hash.slice(0, 32) === Buffer.from(id).toString('hex')) author = der
++    }
++  }
++  if (!author || !publisher) throw new Error('Missing extension author or Web Store proof')
++  return author
++}
++
++function validVersion(version) {
++  if (typeof version !== 'string' || !/^(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){0,3}$/.test(version)) return false
++  const parts = version.split('.').map(Number)
++  return parts.some(n => n > 0) && parts.every(n => n <= 65535)
++}
++
++function updateUrl(base, name) {
++  const root = new URL(base)
++  if (root.protocol !== 'https:' || root.username || root.password || !root.pathname.endsWith('/') ||
++      typeof name !== 'string' || !/^[a-z0-9_.-]+\.crx$/i.test(name)) throw new Error('Invalid extension update URL')
++  return new URL(name, root).href
++}
++
++async function originalManifest(directory) {
++  let text
++  try {
++    text = await fs.readFile(path.join(directory, published), 'utf8')
++  } catch (error) {
++    if (error.code !== 'ENOENT') throw error
++    text = await fs.readFile(path.join(directory, 'manifest.json'), 'utf8')
++  }
++  return JSON.parse(text)
++}
++
++function addedAccess(previous, next) {
++  const added = get => {
++    const known = new Set((get(previous) ?? []).map(value => JSON.stringify(value)))
++    return (get(next) ?? []).filter(value => !known.has(JSON.stringify(value))).map(value => typeof value === 'string' ? value : JSON.stringify(value))
++  }
++  // OpenArc must add optional hosts to the native manifest. Include new sites in the review.
++  const optionalHosts = m => [...(m.optional_host_permissions ?? []), ...(m.optional_permissions ?? []).filter(p => typeof p === 'string' && (p === '<all_urls>' || p.includes('://')))]
++  const existing = new Set([...(previous.host_permissions ?? []), ...(previous.permissions ?? []), ...optionalHosts(previous)])
++  return {
++    optionalOrigins: optionalHosts(next).filter(pattern => !existing.has(pattern)),
++    permissions: [...added(m => m.permissions), ...added(m => m.devtools_page ? ['devtools'] : [])],
++    origins: [...added(m => m.host_permissions), ...added(m => m.content_scripts?.flatMap(entry => entry.matches))],
++    connections: [...added(m => m.externally_connectable?.matches), ...added(m => m.externally_connectable?.ids)]
++  }
++}
++
++function checkAccess(approved, next) {
++  const changes = addedAccess(approved, next)
++  if (Object.values(changes).some(list => list.length)) throw new Error('This extension requires new permissions.')
++}
++
++// Nothing in staging can be discovered at startup. Only the atomic move and activation
++// share the profile's mutation queue with disable, remove, reload and unpacked installs.
++async function install({ url, directory, expectedId, fetch, parseCrx, update, approved, signal, mutate, current, busy, activate, review }) {
++  if (new URL(url).protocol !== 'https:') throw new Error('Insecure extension download')
++  signal?.throwIfAborted()
++  await fs.mkdir(directory, { recursive: true })
++  const stage = await fs.mkdtemp(path.join(directory, '.openarc-install-'))
++  try {
++    const file = path.join(stage, 'package.crx')
++    const unpacked = path.join(stage, 'unpacked')
++    const timeout = AbortSignal.timeout(120000)
++    const download = signal ? AbortSignal.any([timeout, signal]) : timeout
++    const response = await fetch(url, { signal: download })
++    if (!response.ok || !response.body || (response.url && new URL(response.url).protocol !== 'https:')) {
++      await response.body?.cancel()
++      throw new Error('Failed to download extension')
++    }
++    await pipeline(response.body, createWriteStream(file, { flags: 'wx' }), { signal: download })
++    const buffer = await fs.readFile(file)
++    if (update && digest(buffer) !== update.hash?.toLowerCase()) throw new Error('Incorrect Web Store update digest')
++    const crx = parseCrx(buffer)
++    if (expectedId && crx.extensionId !== expectedId) throw new Error('Incorrect extension ID')
++    signal?.throwIfAborted()
++    await fs.mkdir(unpacked)
++    await new AdmZip(crx.contents).extractAllToAsync(unpacked, true)
++    const names = await fs.readdir(unpacked)
++    if (names.some(name => reserved.has(name.toLowerCase()))) throw new Error('Reserved extension file name')
++    const manifestPath = path.join(unpacked, 'manifest.json')
++    const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'))
++    if (!validVersion(manifest.version) || (update && update.version !== manifest.version)) throw new Error('Invalid extension version')
++    if (update && !approved) {
++      const previous = await originalManifest(update.extension.path)
++      // Discard this download and verify the exact digest again on acceptance.
++      if (review) {
++        const changes = addedAccess(previous, manifest)
++        if (Object.values(changes).some(list => list.length)) {
++          signal?.throwIfAborted()
++          if (!current()) throw new Error('Extension installation was cancelled')
++          return review(changes, manifest)
++        }
++      } else checkAccess(previous, manifest)
++    }
++    if (approved && manifest.manifest_version !== approved.manifest_version) throw new Error('Unexpected extension manifest format')
++    if (approved) checkAccess(approved, manifest)
++    manifest.key = crx.publicKey.toString('base64')
++    await fs.writeFile(manifestPath, JSON.stringify(manifest, null, 2))
++    const target = path.join(directory, crx.extensionId, manifest.version + '_0')
++    const commit = async () => {
++      signal?.throwIfAborted()
++      if (current && !current()) throw new Error('Extension installation was cancelled')
++      if (busy?.()) return
++      await fs.mkdir(path.dirname(target), { recursive: true })
++      await fs.rename(unpacked, target)
++      try {
++        signal?.throwIfAborted()
++        if (current && !current()) throw new Error('Extension installation was cancelled')
++        // A page may have opened during the move.
++        if (busy?.()) return void await fs.rm(target, { recursive: true, force: true })
++        return activate ? await activate(target) : target
++      } catch (error) {
++        await fs.rm(target, { recursive: true, force: true })
++        throw error
++      }
++    }
++    return await (mutate ? mutate(commit) : commit())
++  } finally {
++    await fs.rm(stage, { recursive: true, force: true })
++  }
++}
++
++module.exports = { verifyCrx, validVersion, updateUrl, checkAccess, originalManifest, install }

@@ -1,0 +1,988 @@
+diff --git a/dist/chrome-extension-api.preload.js b/dist/chrome-extension-api.preload.js
+index 67d3be4b5026069ec4ae73c1fc6e661f8a19098e..0e307b22eb9f970e0368deedd5bfea22f2b1f2d8 100644
+--- a/dist/chrome-extension-api.preload.js
++++ b/dist/chrome-extension-api.preload.js
+@@ -37,7 +37,7 @@
+         listenerMap.set(name, listenerCount - 1);
+       }
+     }
+-    import_electron.ipcRenderer.removeListener(formatIpcName(name), callback);
++    import_electron.ipcRenderer.removeAllListeners(formatIpcName(name));
+   };
+ 
+   // src/renderer/index.ts
+@@ -117,18 +117,31 @@
+       class ExtensionEvent {
+         constructor(name) {
+           this.name = name;
++          this.listeners = /* @__PURE__ */ new Set();
++          this.dispatch = (...args) => {
++            for (const listener of [...this.listeners]) {
++              try {
++                listener(...args);
++              } catch (error) {
++                console.error(error);
++              }
++            }
++          };
+         }
+         addListener(callback) {
+-          electron.addExtensionListener(extensionId, this.name, callback);
++          if (typeof callback !== "function" || this.listeners.has(callback)) return;
++          this.listeners.add(callback);
++          if (this.listeners.size === 1) electron.addExtensionListener(extensionId, this.name, this.dispatch);
+         }
+         removeListener(callback) {
+-          electron.removeExtensionListener(extensionId, this.name, callback);
++          if (!this.listeners.delete(callback) || this.listeners.size > 0) return;
++          electron.removeExtensionListener(extensionId, this.name, this.dispatch);
+         }
+         getRules(ruleIdentifiers, callback) {
+           throw new Error("Method not implemented.");
+         }
+         hasListener(callback) {
+-          throw new Error("Method not implemented.");
++          return this.listeners.has(callback);
+         }
+         removeRules(ruleIdentifiers, callback) {
+           throw new Error("Method not implemented.");
+@@ -137,7 +150,7 @@
+           throw new Error("Method not implemented.");
+         }
+         hasListeners() {
+-          throw new Error("Method not implemented.");
++          return this.listeners.size > 0;
+         }
+       }
+       class ChromeSetting {
+@@ -567,7 +580,6 @@
+         });
+       });
+       delete globalThis.electron;
+-      Object.freeze(chrome);
+     }
+     if (!process.contextIsolated) {
+       console.warn(`injectExtensionAPIs: context isolation disabled in ${location.href}`);
+diff --git a/dist/cjs/index.js b/dist/cjs/index.js
+index b4242b0b847d33d8544832bfb2d8723a884a3072..8bb417e992f390ae2fca34024c73673cade22420 100644
+--- a/dist/cjs/index.js
++++ b/dist/cjs/index.js
+@@ -115,17 +115,13 @@ var getAllWindows = () => [...import_electron.BaseWindow.getAllWindows(), ...imp
+ // src/browser/popup.ts
+ var import_debug = __toESM(require("debug"));
+ var d = (0, import_debug.default)("electron-chrome-extensions:popup");
+-var supportsPreferredSize = () => {
+-  const major = parseInt(process.versions.electron.split(".").shift() || "", 10);
+-  return major >= 12;
+-};
+ var _PopupView = class _PopupView extends import_node_events.EventEmitter {
+   constructor(opts) {
+     super();
+     this.destroyed = false;
+     this.hidden = true;
+-    /** Preferred size changes are only received in Electron v12+ */
+-    this.usingPreferredSize = supportsPreferredSize();
++    // A preferred size may arrive before loadURL settles, or never arrive.
++    this.usingPreferredSize = false;
+     this.destroy = () => {
+       if (this.destroyed) return;
+       this.destroyed = true;
+@@ -160,6 +156,7 @@ var _PopupView = class _PopupView extends import_node_events.EventEmitter {
+       this.destroy();
+     };
+     this.updatePreferredSize = (event, size) => {
++      if (this.destroyed || !(size.width > 0 && size.height > 0)) return;
+       d("updatePreferredSize", size);
+       this.usingPreferredSize = true;
+       this.setSize(size);
+@@ -168,11 +165,13 @@ var _PopupView = class _PopupView extends import_node_events.EventEmitter {
+     };
+     this.parent = opts.parent;
+     this.extensionId = opts.extensionId;
++    this.tabId = opts.tabId;
+     this.anchorRect = opts.anchorRect;
+     this.alignment = opts.alignment;
+     this.browserWindow = new import_electron2.BrowserWindow({
+       show: false,
+-      frame: false,
++      // Arc shows action popups as small titled windows: close works, minimize/zoom are greyed out.
++      title: "",
+       parent: opts.parent,
+       movable: false,
+       maximizable: false,
+@@ -182,7 +181,6 @@ var _PopupView = class _PopupView extends import_node_events.EventEmitter {
+       resizable: false,
+       skipTaskbar: true,
+       backgroundColor: "#ffffff",
+-      roundedCorners: false,
+       webPreferences: {
+         session: opts.session,
+         sandbox: true,
+@@ -195,7 +193,14 @@ var _PopupView = class _PopupView extends import_node_events.EventEmitter {
+     const untypedWebContents = this.browserWindow.webContents;
+     untypedWebContents.on("preferred-size-changed", this.updatePreferredSize);
+     this.browserWindow.webContents.on("devtools-closed", this.maybeClose);
++    this.browserWindow.webContents.on("before-input-event", (event, input) => {
++      if (input.type === "keyDown" && input.key === "Escape" && !input.isComposing && !input.control && !input.alt && !input.meta && !input.shift) {
++        event.preventDefault();
++        this.destroy();
++      }
++    });
+     this.browserWindow.on("blur", this.maybeClose);
++    this.browserWindow.on("page-title-updated", (event) => event.preventDefault());
+     this.browserWindow.on("closed", this.destroy);
+     this.parent.once("closed", this.destroy);
+     this.readyPromise = this.load(opts.url);
+@@ -205,22 +210,21 @@ var _PopupView = class _PopupView extends import_node_events.EventEmitter {
+     this.browserWindow?.show();
+   }
+   async load(url) {
+-    const win = this.browserWindow;
+     try {
+-      await win.webContents.loadURL(url);
+-    } catch (e) {
+-      console.error(e);
+-    }
+-    if (this.destroyed) return;
+-    if (this.usingPreferredSize) {
+-      this.setSize({ width: _PopupView.BOUNDS.minWidth, height: _PopupView.BOUNDS.minHeight });
+-    } else {
+-      this.setSize({ width: _PopupView.BOUNDS.maxWidth, height: _PopupView.BOUNDS.maxHeight });
++      // The popup may move to another page while it loads.
++      await this.browserWindow.webContents.loadURL(url).catch((error) => {
++        if (error.code !== "ERR_ABORTED") throw error;
++      });
++      if (this.destroyed || this.usingPreferredSize) return;
+       await new Promise((resolve) => setTimeout(resolve, 100));
+-      if (this.destroyed) return;
++      if (this.destroyed || this.usingPreferredSize) return;
+       await this.queryPreferredSize();
+-      if (this.destroyed) return;
+-      this.show();
++      if (!this.destroyed && this.hidden) this.show();
++    } catch (error) {
++      if (!this.destroyed) {
++        console.error(error);
++        this.destroy();
++      }
+     }
+   }
+   isDestroyed() {
+@@ -230,21 +234,29 @@ var _PopupView = class _PopupView extends import_node_events.EventEmitter {
+   whenReady() {
+     return this.readyPromise;
+   }
++  workArea() {
++    const parent = this.parent.getContentBounds();
++    return import_electron2.screen.getDisplayNearestPoint({
++      x: Math.floor(parent.x + this.anchorRect.x + this.anchorRect.width / 2),
++      y: Math.floor(parent.y + this.anchorRect.y + this.anchorRect.height / 2)
++    }).workArea;
++  }
+   setSize(rect) {
+     if (!this.browserWindow || !this.parent) return;
++    const area = this.workArea();
++    const frame = this.browserWindow.getBounds();
++    const content = this.browserWindow.getContentBounds();
+     const width = Math.floor(
+-      Math.min(_PopupView.BOUNDS.maxWidth, Math.max(rect.width || 0, _PopupView.BOUNDS.minWidth))
++      Math.min(_PopupView.BOUNDS.maxWidth, area.width - frame.width + content.width, Math.max(rect.width || 0, _PopupView.BOUNDS.minWidth))
+     );
+     const height = Math.floor(
+-      Math.min(_PopupView.BOUNDS.maxHeight, Math.max(rect.height || 0, _PopupView.BOUNDS.minHeight))
++      Math.min(_PopupView.BOUNDS.maxHeight, area.height - frame.height + content.height, Math.max(rect.height || 0, _PopupView.BOUNDS.minHeight))
+     );
+     const size = { width, height };
+     d(`setSize`, size);
+     this.emit("will-resize", size);
+-    this.browserWindow?.setBounds({
+-      ...this.browserWindow.getBounds(),
+-      ...size
+-    });
++    // The title bar sits above the content, so size the content area, not the window.
++    this.browserWindow?.setContentSize(size.width, size.height);
+     this.emit("resized");
+   }
+   updatePosition() {
+@@ -258,8 +270,11 @@ var _PopupView = class _PopupView extends import_node_events.EventEmitter {
+     if (this.alignment?.includes("right")) x = winBounds.x + this.anchorRect.x;
+     if (this.alignment?.includes("top"))
+       y = winBounds.y + nativeTitlebarHeight - viewBounds.height + this.anchorRect.y - _PopupView.POSITION_PADDING;
+-    x = Math.floor(x);
+-    y = Math.floor(y);
++    const area = this.workArea();
++    const above = winBounds.y + nativeTitlebarHeight - viewBounds.height + this.anchorRect.y - _PopupView.POSITION_PADDING;
++    if (y + viewBounds.height > area.y + area.height && above >= area.y) y = above;
++    x = Math.floor(Math.max(area.x, Math.min(x, area.x + area.width - viewBounds.width)));
++    y = Math.floor(Math.max(area.y, Math.min(y, area.y + area.height - viewBounds.height)));
+     const position = { x, y };
+     d(`updatePosition`, position);
+     this.emit("will-move", position);
+@@ -278,7 +293,7 @@ var _PopupView = class _PopupView extends import_node_events.EventEmitter {
+         return { width: rect2.width, height: rect2.height };
+       }})())`
+     );
+-    if (this.destroyed) return;
++    if (this.destroyed || this.usingPreferredSize) return;
+     this.setSize({ width: rect.width, height: rect.height });
+     this.updatePosition();
+   }
+@@ -433,6 +448,10 @@ var BrowserActionAPI = class {
+       this.processExtension(extension);
+     });
+     sessionExtensions.on("extension-unloaded", (event, extension) => {
++      if (this.popup?.extensionId === extension.id) {
++        this.popup.destroy();
++        this.popup = void 0;
++      }
+       this.removeActions(extension.id);
+     });
+   }
+@@ -579,7 +598,7 @@ var BrowserActionAPI = class {
+   activateClick(details) {
+     const { extensionId, tabId, anchorRect, alignment } = details;
+     if (this.popup) {
+-      const toggleExtension = !this.popup.isDestroyed() && this.popup.extensionId === extensionId;
++      const toggleExtension = !this.popup.isDestroyed() && this.popup.extensionId === extensionId && this.popup.tabId === tabId;
+       this.popup.destroy();
+       this.popup = void 0;
+       if (toggleExtension) {
+@@ -599,6 +618,7 @@ var BrowserActionAPI = class {
+       }
+       this.popup = new PopupView({
+         extensionId,
++        tabId,
+         session: this.ctx.session,
+         parent: win,
+         url: popupUrl,
+@@ -688,6 +708,7 @@ var getWindowState = (win) => {
+   if (win.isFullScreen()) return "fullscreen";
+   return "normal";
+ };
++var windowObservers = new WeakMap();
+ var _WindowsAPI = class _WindowsAPI {
+   constructor(ctx) {
+     this.ctx = ctx;
+@@ -699,21 +720,39 @@ var _WindowsAPI = class _WindowsAPI {
+     handle("windows.create", this.create.bind(this));
+     handle("windows.update", this.update.bind(this));
+     handle("windows.remove", this.remove.bind(this));
++    this.observedWindows = new Set();
+     this.ctx.store.on("window-added", this.observeWindow.bind(this));
+   }
++  dispose() {
++    for (const window of this.observedWindows) windowObservers.get(window)?.delete(this);
++    this.observedWindows.clear();
++  }
+   observeWindow(window) {
++    if (this.observedWindows.has(window)) return;
++    this.observedWindows.add(window);
+     const windowId = window.id;
+-    window.on("focus", () => {
+-      this.onFocusChanged(windowId);
+-    });
+-    window.on("resized", () => {
+-      this.onBoundsChanged(windowId);
+-    });
+-    window.once("closed", () => {
+-      this.ctx.store.windowDetailsCache.delete(windowId);
+-      this.ctx.store.removeWindow(window);
+-      this.onRemoved(windowId);
+-    });
++    let observers = windowObservers.get(window);
++    if (!observers) {
++      observers = new Set();
++      windowObservers.set(window, observers);
++      window.on("focus", () => {
++        for (const api of observers) api.onFocusChanged(windowId);
++      });
++      window.on("resized", () => {
++        for (const api of observers) api.onBoundsChanged(windowId);
++      });
++      window.once("closed", () => {
++        for (const api of observers) {
++          api.observedWindows.delete(window);
++          api.ctx.store.windowDetailsCache.delete(windowId);
++          api.ctx.store.removeWindow(window);
++          api.onRemoved(windowId);
++        }
++        observers.clear();
++        windowObservers.delete(window);
++      });
++    }
++    observers.add(this);
+     this.onCreated(windowId);
+     d3(`Observing window[${windowId}]`);
+   }
+@@ -1844,14 +1883,27 @@ var NativeMessagingHost = class {
+     this.receiveExtensionMessage = (_event, message) => {
+       this.send(message);
+     };
++    this.buffer = Buffer.alloc(0);
+     this.receive = (data) => {
+-      const length = data.readUInt32LE(0);
+-      const message = JSON.parse(data.subarray(4, 4 + length).toString());
+-      d7("receive: %s", message);
+-      if (this.keepAlive && this.sender) {
+-        this.sender.send(`crx-native-msg-${this.connectionId}`, message);
+-      } else {
+-        this.resolveResponse?.(message);
++      // stdout chunks don't line up with messages: a reply can be split across chunks, or share one.
++      this.buffer = Buffer.concat([this.buffer, data]);
++      while (this.buffer.length >= 4) {
++        const length = this.buffer.readUInt32LE(0);
++        if (this.buffer.length < 4 + length) break;
++        let message;
++        try {
++          message = JSON.parse(this.buffer.subarray(4, 4 + length).toString());
++        } catch (error) {
++          d7("receive: invalid message", error);
++        }
++        this.buffer = this.buffer.subarray(4 + length);
++        if (message === void 0) continue;
++        d7("receive: %s", message);
++        if (this.keepAlive && this.sender) {
++          this.sender.send(`crx-native-msg-${this.connectionId}`, message);
++        } else {
++          this.resolveResponse?.(message);
++        }
+       }
+     };
+     this.keepAlive = keepAlive;
+@@ -1906,6 +1958,11 @@ var NativeMessagingHost = class {
+     this.process.stderr.on("data", (data) => {
+       d7("stderr: %s", data.toString());
+     });
++    // A host that exits right away (or is refused launch by the OS) breaks the pipe; unhandled, that EPIPE crashes the app.
++    this.process.stdin.on("error", (err) => {
++      d7("stdin error: %s", err);
++      this.destroy();
++    });
+     this.process.on("error", (err) => {
+       d7("error: %s", err);
+       this.destroy();
+@@ -1929,11 +1986,12 @@ var NativeMessagingHost = class {
+       d7("send: pending");
+       return;
+     }
+-    const message = JSON.stringify(json);
+-    const buffer = Buffer.alloc(4 + message.length);
+-    buffer.writeUInt32LE(message.length, 0);
+-    buffer.write(message, 4);
+-    this.process.stdin.write(buffer);
++    if (!this.process || this.process.exitCode !== null || !this.process.stdin.writable) return;
++    // The length prefix counts UTF-8 bytes, not string characters.
++    const message = Buffer.from(JSON.stringify(json), "utf8");
++    const header = Buffer.alloc(4);
++    header.writeUInt32LE(message.length, 0);
++    this.process.stdin.write(Buffer.concat([header, message]));
+   }
+   sendAndReceive(message) {
+     this.send(message);
+@@ -2281,7 +2339,8 @@ var RoutingDelegate = class _RoutingDelegate {
+       const listener = event.type === "frame" ? {
+         type: event.type,
+         extensionId,
+-        host: event.sender
++        host: event.sender,
++        frame: event.senderFrame || void 0
+       } : {
+         type: event.type,
+         extensionId
+@@ -2293,7 +2352,8 @@ var RoutingDelegate = class _RoutingDelegate {
+       const listener = event.type === "frame" ? {
+         type: event.type,
+         extensionId,
+-        host: event.sender
++        host: event.sender,
++        frame: event.senderFrame || void 0
+       } : {
+         type: event.type,
+         extensionId
+@@ -2337,7 +2397,7 @@ var eventListenerEquals = (a) => (b) => {
+   if (a.extensionId !== b.extensionId) return false;
+   if (a.type !== b.type) return false;
+   if (a.type === "frame" && b.type === "frame") {
+-    return a.host === b.host;
++    return a.host === b.host && a.frame === b.frame;
+   }
+   return true;
+ };
+@@ -2354,35 +2414,11 @@ var ExtensionRouter = class {
+      * scripts to deliver events. For now we just hold a reference to them to
+      * prevent them from being terminated.
+      */
+-    this.extensionHosts = /* @__PURE__ */ new Set();
+-    this.extensionWorkers = /* @__PURE__ */ new Set();
+     this.delegate.addObserver(this);
+     const sessionExtensions = session2.extensions || session2;
+     sessionExtensions.on("extension-unloaded", (event, extension) => {
+       this.filterListeners((listener) => listener.extensionId !== extension.id);
+     });
+-    import_electron9.app.on("web-contents-created", (event, webContents2) => {
+-      if (webContents2.session === this.session && webContents2.getType() === "backgroundPage") {
+-        d8(`storing reference to background host [url:'${webContents2.getURL()}']`);
+-        this.extensionHosts.add(webContents2);
+-      }
+-    });
+-    session2.serviceWorkers.on(
+-      "running-status-changed",
+-      ({ runningStatus, versionId }) => {
+-        if (runningStatus !== "starting") return;
+-        const serviceWorker = session2.serviceWorkers.getWorkerFromVersionID(versionId);
+-        if (!serviceWorker) return;
+-        const { scope } = serviceWorker;
+-        if (!scope.startsWith("chrome-extension:")) return;
+-        if (this.extensionHosts.has(serviceWorker)) {
+-          d8("%s running status changed to %s", scope, runningStatus);
+-        } else {
+-          d8(`storing reference to background service worker [url:'${scope}']`);
+-          this.extensionWorkers.add(serviceWorker);
+-        }
+-      }
+-    );
+   }
+   filterListeners(predicate) {
+     for (const [eventName, listeners] of this.listeners) {
+@@ -2398,7 +2434,10 @@ var ExtensionRouter = class {
+       }
+     }
+   }
++  observedListenerHosts = new WeakSet();
+   observeListenerHost(host) {
++    if (this.observedListenerHosts.has(host)) return;
++    this.observedListenerHosts.add(host);
+     const hostId = getHostId(host);
+     d8(`observing listener [id:${hostId}, url:'${getHostUrl(host)}']`);
+     host.once("destroyed", () => {
+@@ -2502,6 +2541,7 @@ var ExtensionRouter = class {
+       return;
+     }
+     let sentCount = 0;
++    const stale = [];
+     for (const listener of eventListeners) {
+       const { type, extensionId } = listener;
+       if (targetExtensionId && targetExtensionId !== extensionId) {
+@@ -2520,10 +2560,25 @@ var ExtensionRouter = class {
+           console.error(`Unable to send '${eventName}' to extension host for ${extensionId}`);
+           return;
+         }
+-        listener.host.send(ipcName, ...args);
++        if (listener.frame) {
++          let alive = false;
++          try {
++            alive = !listener.frame.isDestroyed();
++            if (alive) listener.frame.send(ipcName, ...args);
++          } catch {
++            alive = false;
++          }
++          if (!alive) {
++            stale.push(listener);
++            continue;
++          }
++        } else {
++          listener.host.send(ipcName, ...args);
++        }
+       }
+       sentCount++;
+     }
++    if (stale.length > 0) this.filterListeners((listener) => !stale.includes(listener));
+     d8(`sent '${eventName}' event to ${sentCount} listeners`);
+   }
+   /** Broadcasts extension event to all extension hosts listening for it. */
+@@ -2692,10 +2747,7 @@ function checkVersion() {
+ function resolvePreloadPath(modulePath) {
+   try {
+     return (0, import_node_module.createRequire)(__dirname).resolve("electron-chrome-extensions/preload");
+-  } catch (error) {
+-    if (process.env.NODE_ENV !== "production") {
+-      console.error(error);
+-    }
++  } catch {
+   }
+   const preloadFilename = "chrome-extension-api.preload.js";
+   if (modulePath) {
+@@ -2772,6 +2824,11 @@ var ElectronChromeExtensions = class _ElectronChromeExtensions extends import_no
+     this.listenForExtensions();
+     this.prependPreload(opts.modulePath);
+   }
++  dispose() {
++    this.api.windows.dispose();
++    this.ctx.router.delegate.sessionMap.delete(this.ctx.session);
++    sessionMap.delete(this.ctx.session);
++  }
+   listenForExtensions() {
+     const sessionExtensions = this.ctx.session.extensions || this.ctx.session;
+     sessionExtensions.addListener("extension-loaded", (_event, extension) => {
+diff --git a/dist/esm/index.mjs b/dist/esm/index.mjs
+index dc598ce8f74c1e813c4014ecf8fc6ca5809f4ba5..863488950602a2358a8c969b39c06f2ee13c6c0e 100644
+--- a/dist/esm/index.mjs
++++ b/dist/esm/index.mjs
+@@ -15,7 +15,7 @@ import { BrowserWindow as BrowserWindow2 } from "electron";
+ // src/browser/api/common.ts
+ import { promises as fs } from "node:fs";
+ import * as path from "node:path";
+-import { BaseWindow, BrowserWindow, nativeImage } from "electron";
++import { BaseWindow, BrowserWindow, nativeImage, screen } from "electron";
+ var getExtensionManifest = (extension) => extension.manifest;
+ var getExtensionUrl = (extension, uri) => {
+   try {
+@@ -78,17 +78,13 @@ var getAllWindows = () => [...BaseWindow.getAllWindows(), ...BrowserWindow.getAl
+ // src/browser/popup.ts
+ import debug from "debug";
+ var d = debug("electron-chrome-extensions:popup");
+-var supportsPreferredSize = () => {
+-  const major = parseInt(process.versions.electron.split(".").shift() || "", 10);
+-  return major >= 12;
+-};
+ var _PopupView = class _PopupView extends EventEmitter {
+   constructor(opts) {
+     super();
+     this.destroyed = false;
+     this.hidden = true;
+-    /** Preferred size changes are only received in Electron v12+ */
+-    this.usingPreferredSize = supportsPreferredSize();
++    // A preferred size may arrive before loadURL settles, or never arrive.
++    this.usingPreferredSize = false;
+     this.destroy = () => {
+       if (this.destroyed) return;
+       this.destroyed = true;
+@@ -123,6 +119,7 @@ var _PopupView = class _PopupView extends EventEmitter {
+       this.destroy();
+     };
+     this.updatePreferredSize = (event, size) => {
++      if (this.destroyed || !(size.width > 0 && size.height > 0)) return;
+       d("updatePreferredSize", size);
+       this.usingPreferredSize = true;
+       this.setSize(size);
+@@ -131,11 +128,13 @@ var _PopupView = class _PopupView extends EventEmitter {
+     };
+     this.parent = opts.parent;
+     this.extensionId = opts.extensionId;
++    this.tabId = opts.tabId;
+     this.anchorRect = opts.anchorRect;
+     this.alignment = opts.alignment;
+     this.browserWindow = new BrowserWindow2({
+       show: false,
+-      frame: false,
++      // Arc shows action popups as small titled windows: close works, minimize/zoom are greyed out.
++      title: "",
+       parent: opts.parent,
+       movable: false,
+       maximizable: false,
+@@ -145,7 +144,6 @@ var _PopupView = class _PopupView extends EventEmitter {
+       resizable: false,
+       skipTaskbar: true,
+       backgroundColor: "#ffffff",
+-      roundedCorners: false,
+       webPreferences: {
+         session: opts.session,
+         sandbox: true,
+@@ -158,7 +156,14 @@ var _PopupView = class _PopupView extends EventEmitter {
+     const untypedWebContents = this.browserWindow.webContents;
+     untypedWebContents.on("preferred-size-changed", this.updatePreferredSize);
+     this.browserWindow.webContents.on("devtools-closed", this.maybeClose);
++    this.browserWindow.webContents.on("before-input-event", (event, input) => {
++      if (input.type === "keyDown" && input.key === "Escape" && !input.isComposing && !input.control && !input.alt && !input.meta && !input.shift) {
++        event.preventDefault();
++        this.destroy();
++      }
++    });
+     this.browserWindow.on("blur", this.maybeClose);
++    this.browserWindow.on("page-title-updated", (event) => event.preventDefault());
+     this.browserWindow.on("closed", this.destroy);
+     this.parent.once("closed", this.destroy);
+     this.readyPromise = this.load(opts.url);
+@@ -168,22 +173,21 @@ var _PopupView = class _PopupView extends EventEmitter {
+     this.browserWindow?.show();
+   }
+   async load(url) {
+-    const win = this.browserWindow;
+     try {
+-      await win.webContents.loadURL(url);
+-    } catch (e) {
+-      console.error(e);
+-    }
+-    if (this.destroyed) return;
+-    if (this.usingPreferredSize) {
+-      this.setSize({ width: _PopupView.BOUNDS.minWidth, height: _PopupView.BOUNDS.minHeight });
+-    } else {
+-      this.setSize({ width: _PopupView.BOUNDS.maxWidth, height: _PopupView.BOUNDS.maxHeight });
++      // The popup may move to another page while it loads.
++      await this.browserWindow.webContents.loadURL(url).catch((error) => {
++        if (error.code !== "ERR_ABORTED") throw error;
++      });
++      if (this.destroyed || this.usingPreferredSize) return;
+       await new Promise((resolve) => setTimeout(resolve, 100));
+-      if (this.destroyed) return;
++      if (this.destroyed || this.usingPreferredSize) return;
+       await this.queryPreferredSize();
+-      if (this.destroyed) return;
+-      this.show();
++      if (!this.destroyed && this.hidden) this.show();
++    } catch (error) {
++      if (!this.destroyed) {
++        console.error(error);
++        this.destroy();
++      }
+     }
+   }
+   isDestroyed() {
+@@ -193,21 +197,29 @@ var _PopupView = class _PopupView extends EventEmitter {
+   whenReady() {
+     return this.readyPromise;
+   }
++  workArea() {
++    const parent = this.parent.getContentBounds();
++    return screen.getDisplayNearestPoint({
++      x: Math.floor(parent.x + this.anchorRect.x + this.anchorRect.width / 2),
++      y: Math.floor(parent.y + this.anchorRect.y + this.anchorRect.height / 2)
++    }).workArea;
++  }
+   setSize(rect) {
+     if (!this.browserWindow || !this.parent) return;
++    const area = this.workArea();
++    const frame = this.browserWindow.getBounds();
++    const content = this.browserWindow.getContentBounds();
+     const width = Math.floor(
+-      Math.min(_PopupView.BOUNDS.maxWidth, Math.max(rect.width || 0, _PopupView.BOUNDS.minWidth))
++      Math.min(_PopupView.BOUNDS.maxWidth, area.width - frame.width + content.width, Math.max(rect.width || 0, _PopupView.BOUNDS.minWidth))
+     );
+     const height = Math.floor(
+-      Math.min(_PopupView.BOUNDS.maxHeight, Math.max(rect.height || 0, _PopupView.BOUNDS.minHeight))
++      Math.min(_PopupView.BOUNDS.maxHeight, area.height - frame.height + content.height, Math.max(rect.height || 0, _PopupView.BOUNDS.minHeight))
+     );
+     const size = { width, height };
+     d(`setSize`, size);
+     this.emit("will-resize", size);
+-    this.browserWindow?.setBounds({
+-      ...this.browserWindow.getBounds(),
+-      ...size
+-    });
++    // The title bar sits above the content, so size the content area, not the window.
++    this.browserWindow?.setContentSize(size.width, size.height);
+     this.emit("resized");
+   }
+   updatePosition() {
+@@ -221,8 +233,11 @@ var _PopupView = class _PopupView extends EventEmitter {
+     if (this.alignment?.includes("right")) x = winBounds.x + this.anchorRect.x;
+     if (this.alignment?.includes("top"))
+       y = winBounds.y + nativeTitlebarHeight - viewBounds.height + this.anchorRect.y - _PopupView.POSITION_PADDING;
+-    x = Math.floor(x);
+-    y = Math.floor(y);
++    const area = this.workArea();
++    const above = winBounds.y + nativeTitlebarHeight - viewBounds.height + this.anchorRect.y - _PopupView.POSITION_PADDING;
++    if (y + viewBounds.height > area.y + area.height && above >= area.y) y = above;
++    x = Math.floor(Math.max(area.x, Math.min(x, area.x + area.width - viewBounds.width)));
++    y = Math.floor(Math.max(area.y, Math.min(y, area.y + area.height - viewBounds.height)));
+     const position = { x, y };
+     d(`updatePosition`, position);
+     this.emit("will-move", position);
+@@ -241,7 +256,7 @@ var _PopupView = class _PopupView extends EventEmitter {
+         return { width: rect2.width, height: rect2.height };
+       }})())`
+     );
+-    if (this.destroyed) return;
++    if (this.destroyed || this.usingPreferredSize) return;
+     this.setSize({ width: rect.width, height: rect.height });
+     this.updatePosition();
+   }
+@@ -396,6 +411,10 @@ var BrowserActionAPI = class {
+       this.processExtension(extension);
+     });
+     sessionExtensions.on("extension-unloaded", (event, extension) => {
++      if (this.popup?.extensionId === extension.id) {
++        this.popup.destroy();
++        this.popup = void 0;
++      }
+       this.removeActions(extension.id);
+     });
+   }
+@@ -542,7 +561,7 @@ var BrowserActionAPI = class {
+   activateClick(details) {
+     const { extensionId, tabId, anchorRect, alignment } = details;
+     if (this.popup) {
+-      const toggleExtension = !this.popup.isDestroyed() && this.popup.extensionId === extensionId;
++      const toggleExtension = !this.popup.isDestroyed() && this.popup.extensionId === extensionId && this.popup.tabId === tabId;
+       this.popup.destroy();
+       this.popup = void 0;
+       if (toggleExtension) {
+@@ -562,6 +581,7 @@ var BrowserActionAPI = class {
+       }
+       this.popup = new PopupView({
+         extensionId,
++        tabId,
+         session: this.ctx.session,
+         parent: win,
+         url: popupUrl,
+@@ -651,6 +671,7 @@ var getWindowState = (win) => {
+   if (win.isFullScreen()) return "fullscreen";
+   return "normal";
+ };
++var windowObservers = new WeakMap();
+ var _WindowsAPI = class _WindowsAPI {
+   constructor(ctx) {
+     this.ctx = ctx;
+@@ -662,21 +683,39 @@ var _WindowsAPI = class _WindowsAPI {
+     handle("windows.create", this.create.bind(this));
+     handle("windows.update", this.update.bind(this));
+     handle("windows.remove", this.remove.bind(this));
++    this.observedWindows = new Set();
+     this.ctx.store.on("window-added", this.observeWindow.bind(this));
+   }
++  dispose() {
++    for (const window of this.observedWindows) windowObservers.get(window)?.delete(this);
++    this.observedWindows.clear();
++  }
+   observeWindow(window) {
++    if (this.observedWindows.has(window)) return;
++    this.observedWindows.add(window);
+     const windowId = window.id;
+-    window.on("focus", () => {
+-      this.onFocusChanged(windowId);
+-    });
+-    window.on("resized", () => {
+-      this.onBoundsChanged(windowId);
+-    });
+-    window.once("closed", () => {
+-      this.ctx.store.windowDetailsCache.delete(windowId);
+-      this.ctx.store.removeWindow(window);
+-      this.onRemoved(windowId);
+-    });
++    let observers = windowObservers.get(window);
++    if (!observers) {
++      observers = new Set();
++      windowObservers.set(window, observers);
++      window.on("focus", () => {
++        for (const api of observers) api.onFocusChanged(windowId);
++      });
++      window.on("resized", () => {
++        for (const api of observers) api.onBoundsChanged(windowId);
++      });
++      window.once("closed", () => {
++        for (const api of observers) {
++          api.observedWindows.delete(window);
++          api.ctx.store.windowDetailsCache.delete(windowId);
++          api.ctx.store.removeWindow(window);
++          api.onRemoved(windowId);
++        }
++        observers.clear();
++        windowObservers.delete(window);
++      });
++    }
++    observers.add(this);
+     this.onCreated(windowId);
+     d3(`Observing window[${windowId}]`);
+   }
+@@ -1807,14 +1846,27 @@ var NativeMessagingHost = class {
+     this.receiveExtensionMessage = (_event, message) => {
+       this.send(message);
+     };
++    this.buffer = Buffer.alloc(0);
+     this.receive = (data) => {
+-      const length = data.readUInt32LE(0);
+-      const message = JSON.parse(data.subarray(4, 4 + length).toString());
+-      d7("receive: %s", message);
+-      if (this.keepAlive && this.sender) {
+-        this.sender.send(`crx-native-msg-${this.connectionId}`, message);
+-      } else {
+-        this.resolveResponse?.(message);
++      // stdout chunks don't line up with messages: a reply can be split across chunks, or share one.
++      this.buffer = Buffer.concat([this.buffer, data]);
++      while (this.buffer.length >= 4) {
++        const length = this.buffer.readUInt32LE(0);
++        if (this.buffer.length < 4 + length) break;
++        let message;
++        try {
++          message = JSON.parse(this.buffer.subarray(4, 4 + length).toString());
++        } catch (error) {
++          d7("receive: invalid message", error);
++        }
++        this.buffer = this.buffer.subarray(4 + length);
++        if (message === void 0) continue;
++        d7("receive: %s", message);
++        if (this.keepAlive && this.sender) {
++          this.sender.send(`crx-native-msg-${this.connectionId}`, message);
++        } else {
++          this.resolveResponse?.(message);
++        }
+       }
+     };
+     this.keepAlive = keepAlive;
+@@ -1869,6 +1921,11 @@ var NativeMessagingHost = class {
+     this.process.stderr.on("data", (data) => {
+       d7("stderr: %s", data.toString());
+     });
++    // A host that exits right away (or is refused launch by the OS) breaks the pipe; unhandled, that EPIPE crashes the app.
++    this.process.stdin.on("error", (err) => {
++      d7("stdin error: %s", err);
++      this.destroy();
++    });
+     this.process.on("error", (err) => {
+       d7("error: %s", err);
+       this.destroy();
+@@ -1892,11 +1949,12 @@ var NativeMessagingHost = class {
+       d7("send: pending");
+       return;
+     }
+-    const message = JSON.stringify(json);
+-    const buffer = Buffer.alloc(4 + message.length);
+-    buffer.writeUInt32LE(message.length, 0);
+-    buffer.write(message, 4);
+-    this.process.stdin.write(buffer);
++    if (!this.process || this.process.exitCode !== null || !this.process.stdin.writable) return;
++    // The length prefix counts UTF-8 bytes, not string characters.
++    const message = Buffer.from(JSON.stringify(json), "utf8");
++    const header = Buffer.alloc(4);
++    header.writeUInt32LE(message.length, 0);
++    this.process.stdin.write(Buffer.concat([header, message]));
+   }
+   sendAndReceive(message) {
+     this.send(message);
+@@ -2244,7 +2302,8 @@ var RoutingDelegate = class _RoutingDelegate {
+       const listener = event.type === "frame" ? {
+         type: event.type,
+         extensionId,
+-        host: event.sender
++        host: event.sender,
++        frame: event.senderFrame || void 0
+       } : {
+         type: event.type,
+         extensionId
+@@ -2256,7 +2315,8 @@ var RoutingDelegate = class _RoutingDelegate {
+       const listener = event.type === "frame" ? {
+         type: event.type,
+         extensionId,
+-        host: event.sender
++        host: event.sender,
++        frame: event.senderFrame || void 0
+       } : {
+         type: event.type,
+         extensionId
+@@ -2300,7 +2360,7 @@ var eventListenerEquals = (a) => (b) => {
+   if (a.extensionId !== b.extensionId) return false;
+   if (a.type !== b.type) return false;
+   if (a.type === "frame" && b.type === "frame") {
+-    return a.host === b.host;
++    return a.host === b.host && a.frame === b.frame;
+   }
+   return true;
+ };
+@@ -2317,35 +2377,11 @@ var ExtensionRouter = class {
+      * scripts to deliver events. For now we just hold a reference to them to
+      * prevent them from being terminated.
+      */
+-    this.extensionHosts = /* @__PURE__ */ new Set();
+-    this.extensionWorkers = /* @__PURE__ */ new Set();
+     this.delegate.addObserver(this);
+     const sessionExtensions = session2.extensions || session2;
+     sessionExtensions.on("extension-unloaded", (event, extension) => {
+       this.filterListeners((listener) => listener.extensionId !== extension.id);
+     });
+-    app4.on("web-contents-created", (event, webContents2) => {
+-      if (webContents2.session === this.session && webContents2.getType() === "backgroundPage") {
+-        d8(`storing reference to background host [url:'${webContents2.getURL()}']`);
+-        this.extensionHosts.add(webContents2);
+-      }
+-    });
+-    session2.serviceWorkers.on(
+-      "running-status-changed",
+-      ({ runningStatus, versionId }) => {
+-        if (runningStatus !== "starting") return;
+-        const serviceWorker = session2.serviceWorkers.getWorkerFromVersionID(versionId);
+-        if (!serviceWorker) return;
+-        const { scope } = serviceWorker;
+-        if (!scope.startsWith("chrome-extension:")) return;
+-        if (this.extensionHosts.has(serviceWorker)) {
+-          d8("%s running status changed to %s", scope, runningStatus);
+-        } else {
+-          d8(`storing reference to background service worker [url:'${scope}']`);
+-          this.extensionWorkers.add(serviceWorker);
+-        }
+-      }
+-    );
+   }
+   filterListeners(predicate) {
+     for (const [eventName, listeners] of this.listeners) {
+@@ -2361,7 +2397,10 @@ var ExtensionRouter = class {
+       }
+     }
+   }
++  observedListenerHosts = new WeakSet();
+   observeListenerHost(host) {
++    if (this.observedListenerHosts.has(host)) return;
++    this.observedListenerHosts.add(host);
+     const hostId = getHostId(host);
+     d8(`observing listener [id:${hostId}, url:'${getHostUrl(host)}']`);
+     host.once("destroyed", () => {
+@@ -2465,6 +2504,7 @@ var ExtensionRouter = class {
+       return;
+     }
+     let sentCount = 0;
++    const stale = [];
+     for (const listener of eventListeners) {
+       const { type, extensionId } = listener;
+       if (targetExtensionId && targetExtensionId !== extensionId) {
+@@ -2483,10 +2523,25 @@ var ExtensionRouter = class {
+           console.error(`Unable to send '${eventName}' to extension host for ${extensionId}`);
+           return;
+         }
+-        listener.host.send(ipcName, ...args);
++        if (listener.frame) {
++          let alive = false;
++          try {
++            alive = !listener.frame.isDestroyed();
++            if (alive) listener.frame.send(ipcName, ...args);
++          } catch {
++            alive = false;
++          }
++          if (!alive) {
++            stale.push(listener);
++            continue;
++          }
++        } else {
++          listener.host.send(ipcName, ...args);
++        }
+       }
+       sentCount++;
+     }
++    if (stale.length > 0) this.filterListeners((listener) => !stale.includes(listener));
+     d8(`sent '${eventName}' event to ${sentCount} listeners`);
+   }
+   /** Broadcasts extension event to all extension hosts listening for it. */
+@@ -2655,10 +2710,7 @@ function checkVersion() {
+ function resolvePreloadPath(modulePath) {
+   try {
+     return createRequire(import.meta.dirname).resolve("electron-chrome-extensions/preload");
+-  } catch (error) {
+-    if (process.env.NODE_ENV !== "production") {
+-      console.error(error);
+-    }
++  } catch {
+   }
+   const preloadFilename = "chrome-extension-api.preload.js";
+   if (modulePath) {
+@@ -2735,6 +2787,11 @@ var ElectronChromeExtensions = class _ElectronChromeExtensions extends EventEmit
+     this.listenForExtensions();
+     this.prependPreload(opts.modulePath);
+   }
++  dispose() {
++    this.api.windows.dispose();
++    this.ctx.router.delegate.sessionMap.delete(this.ctx.session);
++    sessionMap.delete(this.ctx.session);
++  }
+   listenForExtensions() {
+     const sessionExtensions = this.ctx.session.extensions || this.ctx.session;
+     sessionExtensions.addListener("extension-loaded", (_event, extension) => {
+diff --git a/dist/types/browser/index.d.ts b/dist/types/browser/index.d.ts
+index 66e2571210476eafa9819a487385f94118d0b263..84b21255e19a98dd4c13b77e149aef9ed0ec603e 100644
+--- a/dist/types/browser/index.d.ts
++++ b/dist/types/browser/index.d.ts
+@@ -26,6 +26,7 @@ export interface ChromeExtensionOptions extends ChromeExtensionImpl {
+  * Provides an implementation of various Chrome extension APIs to a session.
+  */
+ export declare class ElectronChromeExtensions extends EventEmitter {
++    dispose(): void;
+     /** Retrieve an instance of this class associated with the given session. */
+     static fromSession(session: Electron.Session): ElectronChromeExtensions | undefined;
+     /**

@@ -1,0 +1,16 @@
+{
+  "manifest_version": 2,
+  "name": "__MSG_name__",
+  "description": "Uses the Manifest V2 extension API the way old extensions do and reports what OpenArc answers.",
+  "version": "1.0",
+  "default_locale": "en",
+  "background": { "scripts": ["harness.js", "tests.js"], "persistent": true },
+  "browser_action": { "default_title": "MV2 conformance", "default_popup": "page.html?popup", "default_icon": "icon.png" },
+  "options_page": "page.html?options",
+  "content_scripts": [{ "matches": ["http://127.0.0.1/*"], "js": ["content.js"], "css": ["content.css"], "run_at": "document_start", "all_frames": true }],
+  "web_accessible_resources": ["war.txt", "open/*"],
+  "content_security_policy": "script-src 'self' 'unsafe-eval'; object-src 'self'",
+  "commands": { "mv2-command": { "suggested_key": { "default": "Alt+Shift+7" }, "description": "MV2 command" } },
+  "icons": { "16": "icon.png", "48": "icon.png", "128": "icon.png" },
+  "permissions": ["tabs", "<all_urls>", "webRequest", "webRequestBlocking", "webNavigation", "storage", "unlimitedStorage", "contextMenus", "cookies", "notifications", "alarms", "history", "bookmarks", "management", "idle", "downloads", "clipboardWrite", "activeTab"]
+}

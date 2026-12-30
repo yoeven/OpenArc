@@ -1,0 +1,1747 @@
+{
+ "withoutGesture": [
+  "rejected",
+  "This function must be called during a user gesture"
+ ],
+ "before": {
+  "worker": {
+   "action": {
+    "disable": "f",
+    "enable": "f",
+    "getBadgeBackgroundColor": "f",
+    "getBadgeText": "f",
+    "getBadgeTextColor": "f",
+    "getPopup": "f",
+    "getTitle": "f",
+    "getUserSettings": "f",
+    "isEnabled": "f",
+    "onClicked": "e",
+    "onUserSettingsChanged": "e",
+    "openPopup": "f",
+    "setBadgeBackgroundColor": "f",
+    "setBadgeText": "f",
+    "setBadgeTextColor": "f",
+    "setIcon": "f",
+    "setPopup": "f",
+    "setTitle": "f"
+   },
+   "csi": "f",
+   "dom": {
+    "openOrClosedShadowRoot": "f"
+   },
+   "extension": {
+    "ViewType": "o",
+    "inIncognitoContext": "boolean",
+    "isAllowedFileSchemeAccess": "f",
+    "isAllowedIncognitoAccess": "f",
+    "setUpdateUrlData": "f"
+   },
+   "i18n": {
+    "detectLanguage": "f",
+    "getAcceptLanguages": "f",
+    "getMessage": "f",
+    "getUILanguage": "f"
+   },
+   "loadTimes": "f",
+   "management": {
+    "ExtensionDisabledReason": "o",
+    "ExtensionInstallType": "o",
+    "ExtensionType": "o",
+    "LaunchType": "o",
+    "getPermissionWarningsByManifest": "f",
+    "getSelf": "f",
+    "uninstallSelf": "f"
+   },
+   "permissions": {
+    "addHostAccessRequest": "f",
+    "contains": "f",
+    "getAll": "f",
+    "onAdded": "e",
+    "onRemoved": "e",
+    "remove": "f",
+    "removeHostAccessRequest": "f",
+    "request": "f"
+   },
+   "runtime": {
+    "ContextType": "o",
+    "OnInstalledReason": "o",
+    "OnRestartRequiredReason": "o",
+    "PlatformArch": "o",
+    "PlatformNaclArch": "o",
+    "PlatformOs": "o",
+    "RequestUpdateCheckStatus": "o",
+    "connect": "f",
+    "dynamicId": "string",
+    "getContexts": "f",
+    "getManifest": "f",
+    "getPlatformInfo": "f",
+    "getURL": "f",
+    "getVersion": "f",
+    "id": "string",
+    "onBrowserUpdateAvailable": "e",
+    "onConnect": "e",
+    "onConnectExternal": "e",
+    "onInstalled": "e",
+    "onMessage": "e",
+    "onMessageExternal": "e",
+    "onRestartRequired": "e",
+    "onStartup": "e",
+    "onSuspend": "e",
+    "onSuspendCanceled": "e",
+    "onUpdateAvailable": "e",
+    "onUserScriptConnect": "e",
+    "onUserScriptMessage": "e",
+    "openOptionsPage": "f",
+    "reload": "f",
+    "requestUpdateCheck": "f",
+    "restart": "f",
+    "restartAfterDelay": "f",
+    "sendMessage": "f",
+    "setUninstallURL": "f"
+   },
+   "storage": {
+    "AccessLevel": "o",
+    "local": "o",
+    "managed": "o",
+    "onChanged": "e",
+    "session": "o",
+    "sync": "o"
+   },
+   "tabs": {
+    "MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND": "number",
+    "MutedInfoReason": "o",
+    "SPLIT_VIEW_ID_NONE": "number",
+    "TAB_ID_NONE": "number",
+    "TAB_INDEX_NONE": "number",
+    "TabStatus": "o",
+    "WindowType": "o",
+    "ZoomSettingsMode": "o",
+    "ZoomSettingsScope": "o",
+    "captureVisibleTab": "f",
+    "connect": "f",
+    "create": "f",
+    "detectLanguage": "f",
+    "discard": "f",
+    "duplicate": "f",
+    "get": "f",
+    "getCurrent": "f",
+    "getZoom": "f",
+    "getZoomSettings": "f",
+    "goBack": "f",
+    "goForward": "f",
+    "group": "f",
+    "highlight": "f",
+    "move": "f",
+    "onActivated": "e",
+    "onAttached": "e",
+    "onCreated": "e",
+    "onDetached": "e",
+    "onHighlighted": "e",
+    "onMoved": "e",
+    "onRemoved": "e",
+    "onReplaced": "e",
+    "onUpdated": "e",
+    "onZoomChange": "e",
+    "query": "f",
+    "reload": "f",
+    "remove": "f",
+    "sendMessage": "f",
+    "setZoom": "f",
+    "setZoomSettings": "f",
+    "ungroup": "f",
+    "update": "f"
+   },
+   "windows": {
+    "CreateType": "o",
+    "WINDOW_ID_CURRENT": "number",
+    "WINDOW_ID_NONE": "number",
+    "WindowState": "o",
+    "WindowType": "o",
+    "create": "f",
+    "get": "f",
+    "getAll": "f",
+    "getCurrent": "f",
+    "getLastFocused": "f",
+    "onBoundsChanged": "e",
+    "onCreated": "e",
+    "onFocusChanged": "e",
+    "onRemoved": "e",
+    "remove": "f",
+    "update": "f"
+   }
+  },
+  "page": {
+   "action": {
+    "disable": "f",
+    "enable": "f",
+    "getBadgeBackgroundColor": "f",
+    "getBadgeText": "f",
+    "getBadgeTextColor": "f",
+    "getPopup": "f",
+    "getTitle": "f",
+    "getUserSettings": "f",
+    "isEnabled": "f",
+    "onClicked": "e",
+    "onUserSettingsChanged": "e",
+    "openPopup": "f",
+    "setBadgeBackgroundColor": "f",
+    "setBadgeText": "f",
+    "setBadgeTextColor": "f",
+    "setIcon": "f",
+    "setPopup": "f",
+    "setTitle": "f"
+   },
+   "csi": "f",
+   "dom": {
+    "openOrClosedShadowRoot": "f"
+   },
+   "extension": {
+    "ViewType": "o",
+    "getBackgroundPage": "f",
+    "getViews": "f",
+    "inIncognitoContext": "boolean",
+    "isAllowedFileSchemeAccess": "f",
+    "isAllowedIncognitoAccess": "f",
+    "setUpdateUrlData": "f"
+   },
+   "i18n": {
+    "detectLanguage": "f",
+    "getAcceptLanguages": "f",
+    "getMessage": "f",
+    "getUILanguage": "f"
+   },
+   "loadTimes": "f",
+   "management": {
+    "ExtensionDisabledReason": "o",
+    "ExtensionInstallType": "o",
+    "ExtensionType": "o",
+    "LaunchType": "o",
+    "getPermissionWarningsByManifest": "f",
+    "getSelf": "f",
+    "uninstallSelf": "f"
+   },
+   "permissions": {
+    "addHostAccessRequest": "f",
+    "contains": "f",
+    "getAll": "f",
+    "onAdded": "e",
+    "onRemoved": "e",
+    "remove": "f",
+    "removeHostAccessRequest": "f",
+    "request": "f"
+   },
+   "runtime": {
+    "ContextType": "o",
+    "OnInstalledReason": "o",
+    "OnRestartRequiredReason": "o",
+    "PlatformArch": "o",
+    "PlatformNaclArch": "o",
+    "PlatformOs": "o",
+    "RequestUpdateCheckStatus": "o",
+    "connect": "f",
+    "dynamicId": "string",
+    "getBackgroundPage": "f",
+    "getContexts": "f",
+    "getManifest": "f",
+    "getPackageDirectoryEntry": "f",
+    "getPlatformInfo": "f",
+    "getURL": "f",
+    "getVersion": "f",
+    "id": "string",
+    "onBrowserUpdateAvailable": "e",
+    "onConnect": "e",
+    "onConnectExternal": "e",
+    "onInstalled": "e",
+    "onMessage": "e",
+    "onMessageExternal": "e",
+    "onRestartRequired": "e",
+    "onStartup": "e",
+    "onSuspend": "e",
+    "onSuspendCanceled": "e",
+    "onUpdateAvailable": "e",
+    "onUserScriptConnect": "e",
+    "onUserScriptMessage": "e",
+    "openOptionsPage": "f",
+    "reload": "f",
+    "requestUpdateCheck": "f",
+    "restart": "f",
+    "restartAfterDelay": "f",
+    "sendMessage": "f",
+    "setUninstallURL": "f"
+   },
+   "storage": {
+    "AccessLevel": "o",
+    "local": "o",
+    "managed": "o",
+    "onChanged": "e",
+    "session": "o",
+    "sync": "o"
+   },
+   "tabs": {
+    "MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND": "number",
+    "MutedInfoReason": "o",
+    "SPLIT_VIEW_ID_NONE": "number",
+    "TAB_ID_NONE": "number",
+    "TAB_INDEX_NONE": "number",
+    "TabStatus": "o",
+    "WindowType": "o",
+    "ZoomSettingsMode": "o",
+    "ZoomSettingsScope": "o",
+    "captureVisibleTab": "f",
+    "connect": "f",
+    "create": "f",
+    "detectLanguage": "f",
+    "discard": "f",
+    "duplicate": "f",
+    "get": "f",
+    "getCurrent": "f",
+    "getZoom": "f",
+    "getZoomSettings": "f",
+    "goBack": "f",
+    "goForward": "f",
+    "group": "f",
+    "highlight": "f",
+    "move": "f",
+    "onActivated": "e",
+    "onAttached": "e",
+    "onCreated": "e",
+    "onDetached": "e",
+    "onHighlighted": "e",
+    "onMoved": "e",
+    "onRemoved": "e",
+    "onReplaced": "e",
+    "onUpdated": "e",
+    "onZoomChange": "e",
+    "query": "f",
+    "reload": "f",
+    "remove": "f",
+    "sendMessage": "f",
+    "setZoom": "f",
+    "setZoomSettings": "f",
+    "ungroup": "f",
+    "update": "f"
+   },
+   "windows": {
+    "CreateType": "o",
+    "WINDOW_ID_CURRENT": "number",
+    "WINDOW_ID_NONE": "number",
+    "WindowState": "o",
+    "WindowType": "o",
+    "create": "f",
+    "get": "f",
+    "getAll": "f",
+    "getCurrent": "f",
+    "getLastFocused": "f",
+    "onBoundsChanged": "e",
+    "onCreated": "e",
+    "onFocusChanged": "e",
+    "onRemoved": "e",
+    "remove": "f",
+    "update": "f"
+   }
+  },
+  "content": {
+   "csi": "f",
+   "dom": {
+    "openOrClosedShadowRoot": "f"
+   },
+   "extension": {
+    "ViewType": "o",
+    "inIncognitoContext": "boolean"
+   },
+   "i18n": {
+    "detectLanguage": "f",
+    "getAcceptLanguages": "f",
+    "getMessage": "f",
+    "getUILanguage": "f"
+   },
+   "loadTimes": "f",
+   "runtime": {
+    "ContextType": "o",
+    "OnInstalledReason": "o",
+    "OnRestartRequiredReason": "o",
+    "PlatformArch": "o",
+    "PlatformNaclArch": "o",
+    "PlatformOs": "o",
+    "RequestUpdateCheckStatus": "o",
+    "connect": "f",
+    "dynamicId": "string",
+    "getManifest": "f",
+    "getURL": "f",
+    "getVersion": "f",
+    "id": "string",
+    "onConnect": "e",
+    "onMessage": "e",
+    "sendMessage": "f"
+   },
+   "storage": {
+    "AccessLevel": "o",
+    "local": "o",
+    "managed": "o",
+    "onChanged": "e",
+    "session": "o",
+    "sync": "o"
+   }
+  },
+  "main": {
+   "app": {
+    "InstallState": "o",
+    "RunningState": "o",
+    "getDetails": "f",
+    "getIsInstalled": "f",
+    "installState": "f",
+    "isInstalled": "boolean",
+    "runningState": "f"
+   },
+   "csi": "f",
+   "loadTimes": "f"
+  },
+  "all": {
+   "origins": [
+    "http://127.0.0.1/*",
+    "https://pathed.example/*",
+    "https://scripted.example/app/*"
+   ],
+   "permissions": [
+    "storage"
+   ]
+  },
+  "contains": [
+   false,
+   false,
+   false,
+   false
+  ]
+ },
+ "facts": {
+  "manifest": {
+   "action": {
+    "default_title": "few permissions"
+   },
+   "background": {
+    "service_worker": "min-sw.js"
+   },
+   "content_scripts": [
+    {
+     "js": [
+      "content.js"
+     ],
+     "matches": [
+      "http://127.0.0.1/*",
+      "https://scripted.example/app/*"
+     ],
+     "run_at": "document_start"
+    },
+    {
+     "js": [
+      "content-main.js"
+     ],
+     "matches": [
+      "http://127.0.0.1/*"
+     ],
+     "run_at": "document_start",
+     "world": "MAIN"
+    }
+   ],
+   "current_locale": "en_US",
+   "default_locale": "de",
+   "description": "Holds one permission and lists the rest as optional: which chrome.* namespaces each context has before and after they are granted.",
+   "host_permissions": [
+    "http://127.0.0.1/*",
+    "https://pathed.example/some/path"
+   ],
+   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAunoW3UJenbwaujNPZV63ZJZCmFT1K9IG3TZ5FcXHnWloC/2r1hKkwq5+WFZPf+bvEiccwI/iWZFmRJxtvmuU0r+eLFB/1O0Q/GPRPvPUvlGRgptN6oyicVTnW1SDWbITbnX1gR3exohc9PC85HiSVC7vXVxqHa6IdWy73oQB9Fxgl89uenrvYmhJjy64LqNajQPln90hXJP+JMWg9X+elzw/JLOP9rTB0unHCVyviSvhAtJPkRMi7WG1zg8MB117FwwBq1CwDPiCDDA2vJxf+gyOBTKKalSofHaIZHDFOYydMzdjrQTLlnbpNXCw0ldO2NEG5SGDicQyxMFXLjop5QIDAQAB",
+   "manifest_version": 3,
+   "name": "OpenArc conformance (few permissions)",
+   "optional_host_permissions": [
+    "https://optional.example/"
+   ],
+   "optional_permissions": [
+    "alarms",
+    "idle",
+    "system.cpu",
+    "bookmarks",
+    "clipboardRead",
+    "privacy"
+   ],
+   "options_page": "page.html",
+   "permissions": [
+    "storage"
+   ]
+  },
+  "keys": [
+   "action",
+   "background",
+   "content_scripts",
+   "current_locale",
+   "default_locale",
+   "description",
+   "host_permissions",
+   "key",
+   "manifest_version",
+   "name",
+   "optional_host_permissions",
+   "optional_permissions",
+   "options_page",
+   "permissions"
+  ],
+  "i18n": {
+   "greeting": "Hello from en_US",
+   "onlyDefault": "nur Deutsch",
+   "ui": "en_US",
+   "language": "en-US"
+  },
+  "content": {
+   "keys": [
+    "action",
+    "background",
+    "content_scripts",
+    "current_locale",
+    "default_locale",
+    "description",
+    "host_permissions",
+    "key",
+    "manifest_version",
+    "name",
+    "optional_host_permissions",
+    "optional_permissions",
+    "options_page",
+    "permissions",
+    "version"
+   ],
+   "scripts": [
+    {
+     "js": [
+      "content.js"
+     ],
+     "matches": [
+      "http://127.0.0.1/*",
+      "https://scripted.example/app/*"
+     ],
+     "run_at": "document_start"
+    },
+    {
+     "js": [
+      "content-main.js"
+     ],
+     "matches": [
+      "http://127.0.0.1/*"
+     ],
+     "run_at": "document_start",
+     "world": "MAIN"
+    }
+   ],
+   "permissions": [
+    "storage"
+   ],
+   "optional": [
+    "alarms",
+    "idle",
+    "system.cpu",
+    "bookmarks",
+    "clipboardRead",
+    "privacy"
+   ],
+   "hosts": [
+    "http://127.0.0.1/*",
+    "https://pathed.example/some/path"
+   ],
+   "locale": "en_US",
+   "greeting": "Hello from en_US",
+   "ui": "en_US"
+  },
+  "origins": {
+   "http://127.0.0.1/*": [
+    "resolved",
+    true
+   ],
+   "http://127.0.0.1:9479/x": [
+    "resolved",
+    true
+   ],
+   "https://pathed.example/*": [
+    "resolved",
+    true
+   ],
+   "https://pathed.example/other": [
+    "resolved",
+    true
+   ],
+   "https://pathed.example:8443/*": [
+    "resolved",
+    true
+   ],
+   "https://scripted.example/app/1": [
+    "resolved",
+    true
+   ],
+   "https://scripted.example/*": [
+    "resolved",
+    false
+   ],
+   "https://optional.example/*": [
+    "resolved",
+    false
+   ],
+   "https://nope.example/*": [
+    "resolved",
+    false
+   ],
+   "<all_urls>": [
+    "resolved",
+    false
+   ],
+   "https://pathed.example": [
+    "rejected",
+    "Invalid value for origin pattern https://pathed.example: Empty path."
+   ],
+   "pathed.example": [
+    "rejected",
+    "Invalid value for origin pattern pathed.example: Missing scheme separator."
+   ],
+   "foo://pathed.example/*": [
+    "rejected",
+    "Invalid value for origin pattern foo://pathed.example/*: Invalid scheme."
+   ],
+   "https:/pathed.example/*": [
+    "rejected",
+    "Invalid value for origin pattern https:/pathed.example/*: Wrong scheme type."
+   ],
+   "https:///*": [
+    "rejected",
+    "Invalid value for origin pattern https:///*: Host can not be empty."
+   ],
+   "https://*pathed.example/*": [
+    "rejected",
+    "Invalid value for origin pattern https://*pathed.example/*: Invalid host wildcard."
+   ],
+   "https://pathed.example:port/*": [
+    "rejected",
+    "Invalid value for origin pattern https://pathed.example:port/*: Invalid port."
+   ],
+   "HTTPS://pathed.example/*": [
+    "rejected",
+    "Invalid value for origin pattern HTTPS://pathed.example/*: Invalid scheme."
+   ]
+  },
+  "tabs": {
+   "held": {
+    "url": "string",
+    "title": "string",
+    "favIconUrl": "string",
+    "pendingUrl": "undefined",
+    "status": "complete"
+   },
+   "other": {
+    "url": "undefined",
+    "title": "undefined",
+    "favIconUrl": "undefined",
+    "pendingUrl": "undefined",
+    "status": "complete"
+   },
+   "queried": 0,
+   "message": [
+    "rejected",
+    "Could not establish connection. Receiving end does not exist."
+   ]
+  },
+  "hostAccess": {
+   "has": [
+    "rejected",
+    "Extension cannot add a host access request for a host it already has access to."
+   ],
+   "lacks": [
+    "resolved",
+    null
+   ],
+   "pattern": [
+    "rejected",
+    "Extension cannot add a host access request with a pattern that does match any of its host permissions."
+   ],
+   "patternHeld": [
+    "resolved",
+    null
+   ],
+   "badPattern": [
+    "rejected",
+    "Extension cannot add a request with an invalid value for 'pattern'."
+   ],
+   "both": [
+    "rejected",
+    "Must specify either 'documentId' or 'tabId'."
+   ],
+   "neither": [
+    "rejected",
+    "Must specify either 'documentId' or 'tabId'."
+   ],
+   "noTab": [
+    "rejected",
+    "No tab with ID '999999'."
+   ],
+   "noDocument": [
+    "rejected",
+    "No document with ID 'abc'."
+   ],
+   "remove": [
+    "rejected",
+    "Extension cannot remove a host access request that doesn't exist."
+   ],
+   "removeHeld": [
+    "rejected",
+    "Extension cannot remove a host access request that doesn't exist."
+   ],
+   "removeNeither": [
+    "rejected",
+    "Must specify either 'documentId' or 'tabId'."
+   ],
+   "removeNoTab": [
+    "rejected",
+    "No tab with ID '999999'."
+   ],
+   "removeBadPattern": [
+    "rejected",
+    "Extension cannot remove a request with an invalid value for 'pattern'."
+   ]
+  }
+ },
+ "grant": {
+  "r": [
+   "resolved",
+   true
+  ],
+  "before": "undefined",
+  "after": [
+   "object",
+   "object",
+   "object",
+   "undefined"
+  ]
+ },
+ "granted": {
+  "surfaces": {
+   "worker": {
+    "action": {
+     "disable": "f",
+     "enable": "f",
+     "getBadgeBackgroundColor": "f",
+     "getBadgeText": "f",
+     "getBadgeTextColor": "f",
+     "getPopup": "f",
+     "getTitle": "f",
+     "getUserSettings": "f",
+     "isEnabled": "f",
+     "onClicked": "e",
+     "onUserSettingsChanged": "e",
+     "openPopup": "f",
+     "setBadgeBackgroundColor": "f",
+     "setBadgeText": "f",
+     "setBadgeTextColor": "f",
+     "setIcon": "f",
+     "setPopup": "f",
+     "setTitle": "f"
+    },
+    "alarms": {
+     "clear": "f",
+     "clearAll": "f",
+     "create": "f",
+     "get": "f",
+     "getAll": "f",
+     "onAlarm": "e"
+    },
+    "csi": "f",
+    "dom": {
+     "openOrClosedShadowRoot": "f"
+    },
+    "extension": {
+     "ViewType": "o",
+     "inIncognitoContext": "boolean",
+     "isAllowedFileSchemeAccess": "f",
+     "isAllowedIncognitoAccess": "f",
+     "setUpdateUrlData": "f"
+    },
+    "i18n": {
+     "detectLanguage": "f",
+     "getAcceptLanguages": "f",
+     "getMessage": "f",
+     "getUILanguage": "f"
+    },
+    "idle": {
+     "IdleState": "o",
+     "onStateChanged": "e",
+     "queryState": "f",
+     "setDetectionInterval": "f"
+    },
+    "loadTimes": "f",
+    "management": {
+     "ExtensionDisabledReason": "o",
+     "ExtensionInstallType": "o",
+     "ExtensionType": "o",
+     "LaunchType": "o",
+     "getPermissionWarningsByManifest": "f",
+     "getSelf": "f",
+     "uninstallSelf": "f"
+    },
+    "permissions": {
+     "addHostAccessRequest": "f",
+     "contains": "f",
+     "getAll": "f",
+     "onAdded": "e",
+     "onRemoved": "e",
+     "remove": "f",
+     "removeHostAccessRequest": "f",
+     "request": "f"
+    },
+    "runtime": {
+     "ContextType": "o",
+     "OnInstalledReason": "o",
+     "OnRestartRequiredReason": "o",
+     "PlatformArch": "o",
+     "PlatformNaclArch": "o",
+     "PlatformOs": "o",
+     "RequestUpdateCheckStatus": "o",
+     "connect": "f",
+     "dynamicId": "string",
+     "getContexts": "f",
+     "getManifest": "f",
+     "getPlatformInfo": "f",
+     "getURL": "f",
+     "getVersion": "f",
+     "id": "string",
+     "onBrowserUpdateAvailable": "e",
+     "onConnect": "e",
+     "onConnectExternal": "e",
+     "onInstalled": "e",
+     "onMessage": "e",
+     "onMessageExternal": "e",
+     "onRestartRequired": "e",
+     "onStartup": "e",
+     "onSuspend": "e",
+     "onSuspendCanceled": "e",
+     "onUpdateAvailable": "e",
+     "onUserScriptConnect": "e",
+     "onUserScriptMessage": "e",
+     "openOptionsPage": "f",
+     "reload": "f",
+     "requestUpdateCheck": "f",
+     "restart": "f",
+     "restartAfterDelay": "f",
+     "sendMessage": "f",
+     "setUninstallURL": "f"
+    },
+    "storage": {
+     "AccessLevel": "o",
+     "local": "o",
+     "managed": "o",
+     "onChanged": "e",
+     "session": "o",
+     "sync": "o"
+    },
+    "system": {
+     "cpu": "o"
+    },
+    "tabs": {
+     "MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND": "number",
+     "MutedInfoReason": "o",
+     "SPLIT_VIEW_ID_NONE": "number",
+     "TAB_ID_NONE": "number",
+     "TAB_INDEX_NONE": "number",
+     "TabStatus": "o",
+     "WindowType": "o",
+     "ZoomSettingsMode": "o",
+     "ZoomSettingsScope": "o",
+     "captureVisibleTab": "f",
+     "connect": "f",
+     "create": "f",
+     "detectLanguage": "f",
+     "discard": "f",
+     "duplicate": "f",
+     "get": "f",
+     "getCurrent": "f",
+     "getZoom": "f",
+     "getZoomSettings": "f",
+     "goBack": "f",
+     "goForward": "f",
+     "group": "f",
+     "highlight": "f",
+     "move": "f",
+     "onActivated": "e",
+     "onAttached": "e",
+     "onCreated": "e",
+     "onDetached": "e",
+     "onHighlighted": "e",
+     "onMoved": "e",
+     "onRemoved": "e",
+     "onReplaced": "e",
+     "onUpdated": "e",
+     "onZoomChange": "e",
+     "query": "f",
+     "reload": "f",
+     "remove": "f",
+     "sendMessage": "f",
+     "setZoom": "f",
+     "setZoomSettings": "f",
+     "ungroup": "f",
+     "update": "f"
+    },
+    "windows": {
+     "CreateType": "o",
+     "WINDOW_ID_CURRENT": "number",
+     "WINDOW_ID_NONE": "number",
+     "WindowState": "o",
+     "WindowType": "o",
+     "create": "f",
+     "get": "f",
+     "getAll": "f",
+     "getCurrent": "f",
+     "getLastFocused": "f",
+     "onBoundsChanged": "e",
+     "onCreated": "e",
+     "onFocusChanged": "e",
+     "onRemoved": "e",
+     "remove": "f",
+     "update": "f"
+    }
+   },
+   "page": {
+    "action": {
+     "disable": "f",
+     "enable": "f",
+     "getBadgeBackgroundColor": "f",
+     "getBadgeText": "f",
+     "getBadgeTextColor": "f",
+     "getPopup": "f",
+     "getTitle": "f",
+     "getUserSettings": "f",
+     "isEnabled": "f",
+     "onClicked": "e",
+     "onUserSettingsChanged": "e",
+     "openPopup": "f",
+     "setBadgeBackgroundColor": "f",
+     "setBadgeText": "f",
+     "setBadgeTextColor": "f",
+     "setIcon": "f",
+     "setPopup": "f",
+     "setTitle": "f"
+    },
+    "alarms": {
+     "clear": "f",
+     "clearAll": "f",
+     "create": "f",
+     "get": "f",
+     "getAll": "f",
+     "onAlarm": "e"
+    },
+    "csi": "f",
+    "dom": {
+     "openOrClosedShadowRoot": "f"
+    },
+    "extension": {
+     "ViewType": "o",
+     "getBackgroundPage": "f",
+     "getViews": "f",
+     "inIncognitoContext": "boolean",
+     "isAllowedFileSchemeAccess": "f",
+     "isAllowedIncognitoAccess": "f",
+     "setUpdateUrlData": "f"
+    },
+    "i18n": {
+     "detectLanguage": "f",
+     "getAcceptLanguages": "f",
+     "getMessage": "f",
+     "getUILanguage": "f"
+    },
+    "idle": {
+     "IdleState": "o",
+     "onStateChanged": "e",
+     "queryState": "f",
+     "setDetectionInterval": "f"
+    },
+    "loadTimes": "f",
+    "management": {
+     "ExtensionDisabledReason": "o",
+     "ExtensionInstallType": "o",
+     "ExtensionType": "o",
+     "LaunchType": "o",
+     "getPermissionWarningsByManifest": "f",
+     "getSelf": "f",
+     "uninstallSelf": "f"
+    },
+    "permissions": {
+     "addHostAccessRequest": "f",
+     "contains": "f",
+     "getAll": "f",
+     "onAdded": "e",
+     "onRemoved": "e",
+     "remove": "f",
+     "removeHostAccessRequest": "f",
+     "request": "f"
+    },
+    "runtime": {
+     "ContextType": "o",
+     "OnInstalledReason": "o",
+     "OnRestartRequiredReason": "o",
+     "PlatformArch": "o",
+     "PlatformNaclArch": "o",
+     "PlatformOs": "o",
+     "RequestUpdateCheckStatus": "o",
+     "connect": "f",
+     "dynamicId": "string",
+     "getBackgroundPage": "f",
+     "getContexts": "f",
+     "getManifest": "f",
+     "getPackageDirectoryEntry": "f",
+     "getPlatformInfo": "f",
+     "getURL": "f",
+     "getVersion": "f",
+     "id": "string",
+     "onBrowserUpdateAvailable": "e",
+     "onConnect": "e",
+     "onConnectExternal": "e",
+     "onInstalled": "e",
+     "onMessage": "e",
+     "onMessageExternal": "e",
+     "onRestartRequired": "e",
+     "onStartup": "e",
+     "onSuspend": "e",
+     "onSuspendCanceled": "e",
+     "onUpdateAvailable": "e",
+     "onUserScriptConnect": "e",
+     "onUserScriptMessage": "e",
+     "openOptionsPage": "f",
+     "reload": "f",
+     "requestUpdateCheck": "f",
+     "restart": "f",
+     "restartAfterDelay": "f",
+     "sendMessage": "f",
+     "setUninstallURL": "f"
+    },
+    "storage": {
+     "AccessLevel": "o",
+     "local": "o",
+     "managed": "o",
+     "onChanged": "e",
+     "session": "o",
+     "sync": "o"
+    },
+    "system": {
+     "cpu": "o"
+    },
+    "tabs": {
+     "MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND": "number",
+     "MutedInfoReason": "o",
+     "SPLIT_VIEW_ID_NONE": "number",
+     "TAB_ID_NONE": "number",
+     "TAB_INDEX_NONE": "number",
+     "TabStatus": "o",
+     "WindowType": "o",
+     "ZoomSettingsMode": "o",
+     "ZoomSettingsScope": "o",
+     "captureVisibleTab": "f",
+     "connect": "f",
+     "create": "f",
+     "detectLanguage": "f",
+     "discard": "f",
+     "duplicate": "f",
+     "get": "f",
+     "getCurrent": "f",
+     "getZoom": "f",
+     "getZoomSettings": "f",
+     "goBack": "f",
+     "goForward": "f",
+     "group": "f",
+     "highlight": "f",
+     "move": "f",
+     "onActivated": "e",
+     "onAttached": "e",
+     "onCreated": "e",
+     "onDetached": "e",
+     "onHighlighted": "e",
+     "onMoved": "e",
+     "onRemoved": "e",
+     "onReplaced": "e",
+     "onUpdated": "e",
+     "onZoomChange": "e",
+     "query": "f",
+     "reload": "f",
+     "remove": "f",
+     "sendMessage": "f",
+     "setZoom": "f",
+     "setZoomSettings": "f",
+     "ungroup": "f",
+     "update": "f"
+    },
+    "windows": {
+     "CreateType": "o",
+     "WINDOW_ID_CURRENT": "number",
+     "WINDOW_ID_NONE": "number",
+     "WindowState": "o",
+     "WindowType": "o",
+     "create": "f",
+     "get": "f",
+     "getAll": "f",
+     "getCurrent": "f",
+     "getLastFocused": "f",
+     "onBoundsChanged": "e",
+     "onCreated": "e",
+     "onFocusChanged": "e",
+     "onRemoved": "e",
+     "remove": "f",
+     "update": "f"
+    }
+   },
+   "content": {
+    "csi": "f",
+    "dom": {
+     "openOrClosedShadowRoot": "f"
+    },
+    "extension": {
+     "ViewType": "o",
+     "inIncognitoContext": "boolean"
+    },
+    "i18n": {
+     "detectLanguage": "f",
+     "getAcceptLanguages": "f",
+     "getMessage": "f",
+     "getUILanguage": "f"
+    },
+    "loadTimes": "f",
+    "runtime": {
+     "ContextType": "o",
+     "OnInstalledReason": "o",
+     "OnRestartRequiredReason": "o",
+     "PlatformArch": "o",
+     "PlatformNaclArch": "o",
+     "PlatformOs": "o",
+     "RequestUpdateCheckStatus": "o",
+     "connect": "f",
+     "dynamicId": "string",
+     "getManifest": "f",
+     "getURL": "f",
+     "getVersion": "f",
+     "id": "string",
+     "onConnect": "e",
+     "onMessage": "e",
+     "sendMessage": "f"
+    },
+    "storage": {
+     "AccessLevel": "o",
+     "local": "o",
+     "managed": "o",
+     "onChanged": "e",
+     "session": "o",
+     "sync": "o"
+    }
+   },
+   "main": {
+    "app": {
+     "InstallState": "o",
+     "RunningState": "o",
+     "getDetails": "f",
+     "getIsInstalled": "f",
+     "installState": "f",
+     "isInstalled": "boolean",
+     "runningState": "f"
+    },
+    "csi": "f",
+    "loadTimes": "f"
+   },
+   "all": {
+    "origins": [
+     "http://127.0.0.1/*",
+     "https://pathed.example/*",
+     "https://scripted.example/app/*"
+    ],
+    "permissions": [
+     "alarms",
+     "idle",
+     "storage",
+     "system.cpu"
+    ]
+   },
+   "contains": [
+    true,
+    true,
+    true,
+    false
+   ]
+  },
+  "use": {
+   "alarms": [
+    "resolved",
+    [
+     "min"
+    ]
+   ],
+   "idle": [
+    "resolved",
+    "string"
+   ],
+   "cpu": [
+    "resolved",
+    "number"
+   ]
+  },
+  "heard": [
+   [
+    "worker onAdded",
+    {
+     "origins": [],
+     "permissions": [
+      "alarms",
+      "idle",
+      "system.cpu"
+     ]
+    }
+   ],
+   [
+    "page onAdded",
+    {
+     "origins": [],
+     "permissions": [
+      "alarms",
+      "idle",
+      "system.cpu"
+     ]
+    },
+    "object"
+   ]
+  ]
+ },
+ "remove": {
+  "r": [
+   "resolved",
+   true
+  ],
+  "after": [
+   "object",
+   "object",
+   "object"
+  ]
+ },
+ "removed": {
+  "surfaces": {
+   "worker": {
+    "action": {
+     "disable": "f",
+     "enable": "f",
+     "getBadgeBackgroundColor": "f",
+     "getBadgeText": "f",
+     "getBadgeTextColor": "f",
+     "getPopup": "f",
+     "getTitle": "f",
+     "getUserSettings": "f",
+     "isEnabled": "f",
+     "onClicked": "e",
+     "onUserSettingsChanged": "e",
+     "openPopup": "f",
+     "setBadgeBackgroundColor": "f",
+     "setBadgeText": "f",
+     "setBadgeTextColor": "f",
+     "setIcon": "f",
+     "setPopup": "f",
+     "setTitle": "f"
+    },
+    "alarms": {
+     "clear": "f",
+     "clearAll": "f",
+     "create": "f",
+     "get": "f",
+     "getAll": "f",
+     "onAlarm": "e"
+    },
+    "csi": "f",
+    "dom": {
+     "openOrClosedShadowRoot": "f"
+    },
+    "extension": {
+     "ViewType": "o",
+     "inIncognitoContext": "boolean",
+     "isAllowedFileSchemeAccess": "f",
+     "isAllowedIncognitoAccess": "f",
+     "setUpdateUrlData": "f"
+    },
+    "i18n": {
+     "detectLanguage": "f",
+     "getAcceptLanguages": "f",
+     "getMessage": "f",
+     "getUILanguage": "f"
+    },
+    "idle": {
+     "IdleState": "o",
+     "onStateChanged": "e",
+     "queryState": "f",
+     "setDetectionInterval": "f"
+    },
+    "loadTimes": "f",
+    "management": {
+     "ExtensionDisabledReason": "o",
+     "ExtensionInstallType": "o",
+     "ExtensionType": "o",
+     "LaunchType": "o",
+     "getPermissionWarningsByManifest": "f",
+     "getSelf": "f",
+     "uninstallSelf": "f"
+    },
+    "permissions": {
+     "addHostAccessRequest": "f",
+     "contains": "f",
+     "getAll": "f",
+     "onAdded": "e",
+     "onRemoved": "e",
+     "remove": "f",
+     "removeHostAccessRequest": "f",
+     "request": "f"
+    },
+    "runtime": {
+     "ContextType": "o",
+     "OnInstalledReason": "o",
+     "OnRestartRequiredReason": "o",
+     "PlatformArch": "o",
+     "PlatformNaclArch": "o",
+     "PlatformOs": "o",
+     "RequestUpdateCheckStatus": "o",
+     "connect": "f",
+     "dynamicId": "string",
+     "getContexts": "f",
+     "getManifest": "f",
+     "getPlatformInfo": "f",
+     "getURL": "f",
+     "getVersion": "f",
+     "id": "string",
+     "onBrowserUpdateAvailable": "e",
+     "onConnect": "e",
+     "onConnectExternal": "e",
+     "onInstalled": "e",
+     "onMessage": "e",
+     "onMessageExternal": "e",
+     "onRestartRequired": "e",
+     "onStartup": "e",
+     "onSuspend": "e",
+     "onSuspendCanceled": "e",
+     "onUpdateAvailable": "e",
+     "onUserScriptConnect": "e",
+     "onUserScriptMessage": "e",
+     "openOptionsPage": "f",
+     "reload": "f",
+     "requestUpdateCheck": "f",
+     "restart": "f",
+     "restartAfterDelay": "f",
+     "sendMessage": "f",
+     "setUninstallURL": "f"
+    },
+    "storage": {
+     "AccessLevel": "o",
+     "local": "o",
+     "managed": "o",
+     "onChanged": "e",
+     "session": "o",
+     "sync": "o"
+    },
+    "system": {
+     "cpu": "o"
+    },
+    "tabs": {
+     "MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND": "number",
+     "MutedInfoReason": "o",
+     "SPLIT_VIEW_ID_NONE": "number",
+     "TAB_ID_NONE": "number",
+     "TAB_INDEX_NONE": "number",
+     "TabStatus": "o",
+     "WindowType": "o",
+     "ZoomSettingsMode": "o",
+     "ZoomSettingsScope": "o",
+     "captureVisibleTab": "f",
+     "connect": "f",
+     "create": "f",
+     "detectLanguage": "f",
+     "discard": "f",
+     "duplicate": "f",
+     "get": "f",
+     "getCurrent": "f",
+     "getZoom": "f",
+     "getZoomSettings": "f",
+     "goBack": "f",
+     "goForward": "f",
+     "group": "f",
+     "highlight": "f",
+     "move": "f",
+     "onActivated": "e",
+     "onAttached": "e",
+     "onCreated": "e",
+     "onDetached": "e",
+     "onHighlighted": "e",
+     "onMoved": "e",
+     "onRemoved": "e",
+     "onReplaced": "e",
+     "onUpdated": "e",
+     "onZoomChange": "e",
+     "query": "f",
+     "reload": "f",
+     "remove": "f",
+     "sendMessage": "f",
+     "setZoom": "f",
+     "setZoomSettings": "f",
+     "ungroup": "f",
+     "update": "f"
+    },
+    "windows": {
+     "CreateType": "o",
+     "WINDOW_ID_CURRENT": "number",
+     "WINDOW_ID_NONE": "number",
+     "WindowState": "o",
+     "WindowType": "o",
+     "create": "f",
+     "get": "f",
+     "getAll": "f",
+     "getCurrent": "f",
+     "getLastFocused": "f",
+     "onBoundsChanged": "e",
+     "onCreated": "e",
+     "onFocusChanged": "e",
+     "onRemoved": "e",
+     "remove": "f",
+     "update": "f"
+    }
+   },
+   "page": {
+    "action": {
+     "disable": "f",
+     "enable": "f",
+     "getBadgeBackgroundColor": "f",
+     "getBadgeText": "f",
+     "getBadgeTextColor": "f",
+     "getPopup": "f",
+     "getTitle": "f",
+     "getUserSettings": "f",
+     "isEnabled": "f",
+     "onClicked": "e",
+     "onUserSettingsChanged": "e",
+     "openPopup": "f",
+     "setBadgeBackgroundColor": "f",
+     "setBadgeText": "f",
+     "setBadgeTextColor": "f",
+     "setIcon": "f",
+     "setPopup": "f",
+     "setTitle": "f"
+    },
+    "alarms": {
+     "clear": "f",
+     "clearAll": "f",
+     "create": "f",
+     "get": "f",
+     "getAll": "f",
+     "onAlarm": "e"
+    },
+    "csi": "f",
+    "dom": {
+     "openOrClosedShadowRoot": "f"
+    },
+    "extension": {
+     "ViewType": "o",
+     "getBackgroundPage": "f",
+     "getViews": "f",
+     "inIncognitoContext": "boolean",
+     "isAllowedFileSchemeAccess": "f",
+     "isAllowedIncognitoAccess": "f",
+     "setUpdateUrlData": "f"
+    },
+    "i18n": {
+     "detectLanguage": "f",
+     "getAcceptLanguages": "f",
+     "getMessage": "f",
+     "getUILanguage": "f"
+    },
+    "idle": {
+     "IdleState": "o",
+     "onStateChanged": "e",
+     "queryState": "f",
+     "setDetectionInterval": "f"
+    },
+    "loadTimes": "f",
+    "management": {
+     "ExtensionDisabledReason": "o",
+     "ExtensionInstallType": "o",
+     "ExtensionType": "o",
+     "LaunchType": "o",
+     "getPermissionWarningsByManifest": "f",
+     "getSelf": "f",
+     "uninstallSelf": "f"
+    },
+    "permissions": {
+     "addHostAccessRequest": "f",
+     "contains": "f",
+     "getAll": "f",
+     "onAdded": "e",
+     "onRemoved": "e",
+     "remove": "f",
+     "removeHostAccessRequest": "f",
+     "request": "f"
+    },
+    "runtime": {
+     "ContextType": "o",
+     "OnInstalledReason": "o",
+     "OnRestartRequiredReason": "o",
+     "PlatformArch": "o",
+     "PlatformNaclArch": "o",
+     "PlatformOs": "o",
+     "RequestUpdateCheckStatus": "o",
+     "connect": "f",
+     "dynamicId": "string",
+     "getBackgroundPage": "f",
+     "getContexts": "f",
+     "getManifest": "f",
+     "getPackageDirectoryEntry": "f",
+     "getPlatformInfo": "f",
+     "getURL": "f",
+     "getVersion": "f",
+     "id": "string",
+     "onBrowserUpdateAvailable": "e",
+     "onConnect": "e",
+     "onConnectExternal": "e",
+     "onInstalled": "e",
+     "onMessage": "e",
+     "onMessageExternal": "e",
+     "onRestartRequired": "e",
+     "onStartup": "e",
+     "onSuspend": "e",
+     "onSuspendCanceled": "e",
+     "onUpdateAvailable": "e",
+     "onUserScriptConnect": "e",
+     "onUserScriptMessage": "e",
+     "openOptionsPage": "f",
+     "reload": "f",
+     "requestUpdateCheck": "f",
+     "restart": "f",
+     "restartAfterDelay": "f",
+     "sendMessage": "f",
+     "setUninstallURL": "f"
+    },
+    "storage": {
+     "AccessLevel": "o",
+     "local": "o",
+     "managed": "o",
+     "onChanged": "e",
+     "session": "o",
+     "sync": "o"
+    },
+    "system": {
+     "cpu": "o"
+    },
+    "tabs": {
+     "MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND": "number",
+     "MutedInfoReason": "o",
+     "SPLIT_VIEW_ID_NONE": "number",
+     "TAB_ID_NONE": "number",
+     "TAB_INDEX_NONE": "number",
+     "TabStatus": "o",
+     "WindowType": "o",
+     "ZoomSettingsMode": "o",
+     "ZoomSettingsScope": "o",
+     "captureVisibleTab": "f",
+     "connect": "f",
+     "create": "f",
+     "detectLanguage": "f",
+     "discard": "f",
+     "duplicate": "f",
+     "get": "f",
+     "getCurrent": "f",
+     "getZoom": "f",
+     "getZoomSettings": "f",
+     "goBack": "f",
+     "goForward": "f",
+     "group": "f",
+     "highlight": "f",
+     "move": "f",
+     "onActivated": "e",
+     "onAttached": "e",
+     "onCreated": "e",
+     "onDetached": "e",
+     "onHighlighted": "e",
+     "onMoved": "e",
+     "onRemoved": "e",
+     "onReplaced": "e",
+     "onUpdated": "e",
+     "onZoomChange": "e",
+     "query": "f",
+     "reload": "f",
+     "remove": "f",
+     "sendMessage": "f",
+     "setZoom": "f",
+     "setZoomSettings": "f",
+     "ungroup": "f",
+     "update": "f"
+    },
+    "windows": {
+     "CreateType": "o",
+     "WINDOW_ID_CURRENT": "number",
+     "WINDOW_ID_NONE": "number",
+     "WindowState": "o",
+     "WindowType": "o",
+     "create": "f",
+     "get": "f",
+     "getAll": "f",
+     "getCurrent": "f",
+     "getLastFocused": "f",
+     "onBoundsChanged": "e",
+     "onCreated": "e",
+     "onFocusChanged": "e",
+     "onRemoved": "e",
+     "remove": "f",
+     "update": "f"
+    }
+   },
+   "content": {
+    "csi": "f",
+    "dom": {
+     "openOrClosedShadowRoot": "f"
+    },
+    "extension": {
+     "ViewType": "o",
+     "inIncognitoContext": "boolean"
+    },
+    "i18n": {
+     "detectLanguage": "f",
+     "getAcceptLanguages": "f",
+     "getMessage": "f",
+     "getUILanguage": "f"
+    },
+    "loadTimes": "f",
+    "runtime": {
+     "ContextType": "o",
+     "OnInstalledReason": "o",
+     "OnRestartRequiredReason": "o",
+     "PlatformArch": "o",
+     "PlatformNaclArch": "o",
+     "PlatformOs": "o",
+     "RequestUpdateCheckStatus": "o",
+     "connect": "f",
+     "dynamicId": "string",
+     "getManifest": "f",
+     "getURL": "f",
+     "getVersion": "f",
+     "id": "string",
+     "onConnect": "e",
+     "onMessage": "e",
+     "sendMessage": "f"
+    },
+    "storage": {
+     "AccessLevel": "o",
+     "local": "o",
+     "managed": "o",
+     "onChanged": "e",
+     "session": "o",
+     "sync": "o"
+    }
+   },
+   "main": {
+    "app": {
+     "InstallState": "o",
+     "RunningState": "o",
+     "getDetails": "f",
+     "getIsInstalled": "f",
+     "installState": "f",
+     "isInstalled": "boolean",
+     "runningState": "f"
+    },
+    "csi": "f",
+    "loadTimes": "f"
+   },
+   "all": {
+    "origins": [
+     "http://127.0.0.1/*",
+     "https://pathed.example/*",
+     "https://scripted.example/app/*"
+    ],
+    "permissions": [
+     "storage"
+    ]
+   },
+   "contains": [
+    false,
+    false,
+    false,
+    false
+   ]
+  },
+  "use": {
+   "alarms": [
+    "rejected",
+    "'alarms.create' is not available in this context."
+   ],
+   "idle": [
+    "rejected",
+    "'idle.queryState' is not available in this context."
+   ],
+   "cpu": [
+    "rejected",
+    "'system.cpu.getInfo' is not available in this context."
+   ]
+  },
+  "heard": [
+   [
+    "worker onRemoved",
+    {
+     "origins": [],
+     "permissions": [
+      "alarms",
+      "idle",
+      "system.cpu"
+     ]
+    }
+   ],
+   [
+    "page onRemoved",
+    {
+     "origins": [],
+     "permissions": [
+      "alarms",
+      "idle",
+      "system.cpu"
+     ]
+    },
+    "object"
+   ]
+  ]
+ },
+ "notOptional": {
+  "r": [
+   "rejected",
+   "Only permissions specified in the manifest may be requested."
+  ]
+ },
+ "grantAgain": [
+  "resolved",
+  true
+ ],
+ "afterReload": {
+  "atStart": [
+   "object",
+   "object",
+   "object",
+   "undefined"
+  ],
+  "worker": [
+   "action",
+   "alarms",
+   "csi",
+   "dom",
+   "extension",
+   "i18n",
+   "idle",
+   "loadTimes",
+   "management",
+   "permissions",
+   "runtime",
+   "storage",
+   "system",
+   "tabs",
+   "windows"
+  ],
+  "restarted": true,
+  "pagesLeft": 0
+ },
+ "cleanup": [
+  "resolved",
+  true
+ ]
+}
