@@ -35,6 +35,7 @@ import { invoke, on } from '../lib/api'
 import { activeSpaceIdOf, activeTabIdOf, focusedTabOf, tabTitle, useActiveSpaceId, useFavorites, useFocusedTab, useHasTodayTabs, useStore, useTodayTabs, useWin, virtualSpace } from '../lib/store'
 import { beginDragFreeze, dragFlag, endDragFreeze, sidebarOutline, spaceProgress, switchSpace, useSidebarWidth } from '../lib/layout'
 import { BottomBar } from './BottomBar'
+import { UpdateNotice } from './UpdateNotice'
 import { Favorites } from './Favorites'
 import { MiniPlayer, useBackgroundMediaTab } from './MiniPlayer'
 import { FolderGlyph, PinnedList, SplitEntry } from './PinnedTree'
@@ -949,7 +950,12 @@ function SidebarMedia(): React.JSX.Element {
 function SidebarBottom(): React.JSX.Element | null {
   const kind = useWin((w) => w.kind)
   if (kind === 'little') return <div className="h-2" />
-  return <BottomBar incognito={kind === 'incognito'} />
+  return (
+    <>
+      {kind === 'main' && <UpdateNotice />}
+      <BottomBar incognito={kind === 'incognito'} />
+    </>
+  )
 }
 
 const rectOf = (el: Element): Rect => {

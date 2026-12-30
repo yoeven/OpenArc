@@ -41,6 +41,7 @@ function launch(args = [], { platform, isPackaged = true, isolated = false, encr
     cancel: false,
     cancelWindow: false,
     relaunches: 0,
+    installs: [],
     relaunch(options) {
       assert(app.exiting)
       app.relaunches++
@@ -119,6 +120,7 @@ function launch(args = [], { platform, isPackaged = true, isolated = false, encr
     './dock': { discardCustomDockIcon: noop },
     './archive': { startMaintenance: noop },
     './updater': { scheduleUpdateChecks: noop },
+    './selfUpdate': { installStagedUpdate() { app.installs.push([app.exiting, store.downloadFlushes, app.relaunches]) } },
     './littleArcShortcut': { watchLittleArcGlobalShortcut: noop },
     './pip': { pip: { init: noop } }
   }
@@ -145,6 +147,7 @@ function launch(args = [], { platform, isPackaged = true, isolated = false, encr
     mocks.electron.Menu = { buildFromTemplate: template => template, setApplicationMenu: template => { menu = template } }
     for (const name of ['commands', 'help', 'spaceIcons']) mocks['@shared/' + name] = load('../shared/' + name)
     store.state.settings.shortcuts = {}
+    mocks['./shortcuts'] = load('shortcuts')
     load('menu').rebuildMenu()
     menu.find(entry => entry.role === 'help').submenu.find(entry => entry.label === 'OpenArc Help').click()
   }
@@ -239,6 +242,27 @@ for (const warnBeforeQuit of [true, false]) {
     assert.deepEqual(store.bounds, bounds)
     assert.deepEqual(prompts, warnBeforeQuit ? [relaunch ? 'Restart' : 'Quit'] : [])
   }
+}
+// Restart Now in the update prompt already asked. Unsaved work and Incognito downloads still stop it.
+for (const [state, expected] of [[{}, []], [{ drafts: true }, ['Restart']], [{ pendingDownloads: 1, acceptDownloads: true }, ['Continue Downloading']]]) {
+  const { app, prompts, restart, store } = launch()
+  store.state.settings.warnBeforeQuit = true
+  Object.assign(app, state, { cancelWindow: true })
+  restart(true)
+  assert.deepEqual([app.installs, app.relaunches], [[], 0], 'A page kept the app open')
+  prompts.length = 0
+  app.cancelWindow = false
+  restart(true)
+  assert.deepEqual(prompts, expected)
+  assert.deepEqual([app.installs, app.relaunches], [[[true, 1, 0]], 1], 'The new copy goes in after saving and before reopening')
+}
+{
+  const { app, prompts, restart } = launch()
+  app.cancelWindow = true
+  restart(true)
+  app.cancelWindow = false
+  app.quit()
+  assert.deepEqual([prompts, app.installs.length, app.relaunches], [['Quit'], 1, 0], 'A later quit asks again, installs and stays closed')
 }
 const targets = ['https://example.invalid/', 'HTTP://example.invalid/a?b#c', 'file:///tmp/a%20b.txt', 'a b.HtMl', '/tmp/file.htm', 'page.xhtml', 'page.shtml', 'report.PDF', './image.svg', 'photo.PNG', './photo.jpeg', '📷.avif', 'data.json', 'notes.md', 'app.js', 'style.css', 'sample #1.wav', 'video.webm', 'sound.mp3']
 const flags = ['--user-data-dir=/fixtures/test.pdf', '--use-mock-keychain', '--oa-isolated-test', '--remote-debugging-port=9305', '--other=https://example.invalid/', '--ignore.pdf']

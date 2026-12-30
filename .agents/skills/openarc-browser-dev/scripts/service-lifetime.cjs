@@ -32,6 +32,7 @@ const mocks = {
   './store': { store: { state: { settings } }, uid: () => String(++sequence) },
   './tabs': { tabs: { tabForWebContents: () => tab, view: () => ({ webContents: wc }), get: () => tab, patch: (_, patch) => Object.assign(tab, patch) } },
   './windows': { windows: { forTab: () => win } },
+  './secrets': require('./secrets-fixture.cjs')({ isEncryptionAvailable: () => true, encryptString: text => Buffer.from(text), decryptString: bytes => bytes.toString() }),
   './requestHub': { requestHub: () => ({ set: (name, _, stage) => { stages[name] = stage } }) }
 }
 function load(file, extra = '') {

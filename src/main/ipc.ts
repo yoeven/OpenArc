@@ -1689,6 +1689,7 @@ const handlers: Handlers = {
     return target ? forgetPassword(target, id) : false
   },
   'app.checkForUpdates': () => checkForUpdates(true),
+  'app.dismissUpdated': () => store.update((s) => { s.updatedTo = null }),
   'app.exportData': async (_p, ctx) => {
     if (ctx.win?.kind === 'incognito' || !ctx.sender.session.isPersistent()) return false
     const sheet = settingsSheet(ctx)

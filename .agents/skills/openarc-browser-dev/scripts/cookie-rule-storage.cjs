@@ -28,6 +28,7 @@ const modules = {
   '@shared/urls': { SEARCH_ENGINES: { google: {} } },
   './tabHistory': { repairReferences() {} },
   './uiSecurity': {},
+  './selfUpdate': {},
   './perf': { timed: (_, fn) => fn() }
 }
 

@@ -92,12 +92,15 @@ The [user guide](docs/guide.md) covers all of it.
 
 ## Stay up to date
 
-OpenArc doesn't update itself. Choose **OpenArc → Check for Updates…** now and then, or look at the
-[releases page](../../releases).
+OpenArc looks for a new version once a day, downloads it and checks that it's really from this project. When it's
+ready, **New OpenArc Version Available** appears at the bottom of the sidebar. Click it to restart, or it installs the next
+time you quit. To look right away, choose **OpenArc → Check for
+Updates…**. You can turn automatic updates off in **Settings → General**.
 
-To update, quit OpenArc, run the Terminal command from [Install](#install) again. Choose
-**Always Allow** when macOS asks about "OpenArc Safe Storage", or you'll be signed out of your sites. Your data stays in
-`~/Library/Application Support/OpenArc`.
+Enter your Mac password and choose **Always Allow** when macOS asks about "OpenArc Safe Storage" after an update, or you'll
+be signed out of your sites. Your data stays in `~/Library/Application Support/OpenArc`.
+
+Versions before 1.0.0 can't update themselves. Quit OpenArc and run the Terminal command from [Install](#install) once.
 
 > **Why updates matter.** Every Chromium release fixes security problems. You only get those fixes when you install a new
 > version of OpenArc.
@@ -116,7 +119,7 @@ What changed in each version is in the [release notes](CHANGELOG.md).
 - **Arc features that aren't here:** sync, Arc Max and other AI features, Boosts, Easels, Notes, Capture and Live Folders.
 - **Passkeys in iCloud Keychain or on your phone.** OpenArc has its own Touch ID passkeys, so register a new one with the
   site.
-- **Some protected video.** Netflix and Prime Video have been tested and work. This beta isn't signed for Widevine in
+- **Some protected video.** Netflix and Prime Video have been tested and work. This build isn't signed for Widevine in
   production, so other streaming services may not play.
 - **A few extension features** that only Chrome has.
 

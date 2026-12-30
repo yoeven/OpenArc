@@ -22,7 +22,7 @@ Keep the matching source, patches and bundled third-party notices with each rele
 
 ### Automatic updates
 
-Feed-enabled builds default to automatic updates. OpenArc checks 30 seconds after launch, every four hours and when the user re-enables **Settings → General → Automatically update my OpenArc**. Turning the setting off stops background checks and pending transfers. An update already handed to macOS can still install. **Check for Updates…** remains available for manual checks.
+Feed-enabled builds default to automatic updates. OpenArc checks once a day, retries hourly after a failure and checks right away when the user re-enables **Settings → General → Automatically update my OpenArc**. Turning the setting off stops background checks and pending transfers. An update already handed to macOS can still install. **Check for Updates…** remains available for manual checks.
 
 The updater expects a stable GitHub release tagged `vX.Y.Z` with a matching `latest-mac.yml`, both ZIPs and both DMGs. It checks the manifest before downloading, uses electron-updater’s SHA-512 verification and waits for Squirrel to accept the signed update before showing **Restart Now**. **Later** leaves the update staged for the next quit. Installing a first feed-enabled copy over an older manual build still requires a manual replacement.
 
@@ -30,19 +30,34 @@ To verify a real upgrade, use disposable Macs or VMs for both architectures. Ins
 
 ### Share a DMG
 
-#### Free beta for testers
+#### Releases on GitHub
 
-Run `OPENARC_RELEASE_REPOSITORY=owner/repo pnpm dmg:beta` on a Mac after the [development setup](development.md#quick-start). Use the public GitHub repository that will hold the downloads. It fills in the help, issue and download links, and **Check for Updates…** compares the app with that repository’s releases. The app only links to a newer version and never downloads it. Without the setting, the app has no links. Keep the setting for later `node build/privacy.cjs` checks of the same app. The [download workflow](../.github/workflows/dmg.yml) uses the repository it runs in.
+[The release workflow](../.github/workflows/release.yml) publishes a version without an Apple membership. To release:
 
-This command signs locally without a certificate or Apple membership and never publishes. It checks both app bundles, their hardened runtime, security fuses, architectures and the contents of both disk images. The beta skips Apple notarization, production VMP and automatic updates. It includes [Google Web Push](web-push.md#web-push) by default. Keep the normal release checks enabled for trusted distribution.
+1. Raise `version` in `package.json` and add a matching `## X.Y.Z` section at the top of `CHANGELOG.md`. The section becomes the release notes.
+2. Push to `main`. The workflow stops there if that version is already published.
+
+Otherwise it runs [the download workflow](../.github/workflows/dmg.yml), which builds both disk images and tests them on Apple Silicon and Intel. Only then does it sign `SHA256SUMS.txt` with the update key and publish `vX.Y.Z` as the latest release. To retry a failed run, start **Release** by hand on `main`.
+
+Copies built with `OPENARC_RELEASE_REPOSITORY` update themselves from these releases, through [`selfUpdate.ts`](../src/main/selfUpdate.ts). They skip drafts and pre-releases, check the signature, checksum, version and code signature, and swap the app as it quits. A copy in a folder the account can’t change stays on manual updates.
+
+**The update key** is an Ed25519 key pair. The public half is in [`updateKey.json`](../src/shared/updateKey.json). The private half is the `OPENARC_UPDATE_KEY` repository secret, and its owner needs a backup outside the checkout because GitHub never shows a secret again. Installed copies trust only the key they were built with. If it is lost, they can’t update themselves again. If it leaks, replace it at once and ask people to install the next version by hand.
+
+macOS ties Keychain access to the exact ad-hoc build, so every update asks for **OpenArc Safe Storage** again. Only a Developer ID certificate avoids that.
+
+#### Build the images yourself
+
+Run `OPENARC_RELEASE_REPOSITORY=owner/repo pnpm dmg:beta` on a Mac after the [development setup](development.md#quick-start). Use the public GitHub repository that will hold the downloads. It fills in the help, issue and download links, and **Check for Updates…** compares the app with that repository’s releases. It also turns on [updates from those releases](#releases-on-github). Without the setting, the app has no links and no updates. Keep the setting for later `node build/privacy.cjs` checks of the same app. The [download workflow](../.github/workflows/dmg.yml) uses the repository it runs in.
+
+This command signs locally without a certificate or Apple membership and never publishes. It checks both app bundles, their hardened runtime, security fuses, architectures and the contents of both disk images. The build skips Apple notarization, production VMP and the Squirrel update feed. It includes [Google Web Push](web-push.md#web-push) by default. Keep the normal release checks enabled for trusted distribution.
 
 Use only the files in the printed `release/beta-*/downloads/` directory. Include both DMGs, the corresponding source, `BETA.md` and `SHA256SUMS.txt` together. Run `shasum -a 256 -c SHA256SUMS.txt` in that directory. Verify the uploaded files against the tested set.
 
 The README’s install command runs [`scripts/install.sh`](../scripts/install.sh) from `main`. It needs a public repository and a published release with the DMG for each processor and `SHA256SUMS.txt` under their generated names. It includes pre-releases and picks the highest version. Both files name the repository, and the privacy check allows that address nowhere else. Change it in both if the repository moves.
 
-Raise the patch version for every public upload. Use plain version numbers everywhere: tag `vX.Y.Z` on the commit that was built, title it `OpenArc X.Y.Z` and keep the generated file names. Tags up to 0.1.7 have a `-beta.N` suffix, which the app ignores. Mark an ad-hoc release as a pre-release on GitHub. A later signed build reads the newest stable release and needs its `latest-mac.yml`. **Check for Updates…** cannot read a private repository or a draft and says that it could not check.
+Raise the patch version for every public upload. Use plain version numbers everywhere: tag `vX.Y.Z` on the commit that was built, title it `OpenArc X.Y.Z` and keep the generated file names. Tags up to 0.1.7 have a `-beta.N` suffix, which the app ignores. A build with a Squirrel feed reads the newest stable release and needs its `latest-mac.yml`. Ad-hoc releases don’t have one, so moving to Developer ID needs a release that carries both. **Check for Updates…** cannot read a private repository or a draft and says that it could not check.
 
-Keep public distribution on hold until the [first-launch instructions](../BETA.md) have been tested with browser downloads on clean Macs with Gatekeeper enabled. The DMG and app can each trigger a separate check. Verify a manual update with a disposable profile.
+Test the [first-launch instructions](../BETA.md) with a browser download on a clean Mac with Gatekeeper enabled. The DMG and app can each trigger a separate check. Verify a manual update with a disposable profile.
 
 #### Notarized downloads
 
@@ -64,7 +79,7 @@ The default profile name is `OpenArc`. To use an existing one, set `APPLE_KEYCHA
 Update the version in `package.json`, install the locked dependencies and run the browser checks. Choose the update mode before running the commands from a clean checkout on the release Mac.
 
 - **Automatic updates** are the default when `OPENARC_RELEASE_REPOSITORY` is set. Follow the [candidate configuration](#configure-a-release-candidate), including castLabs EVS authorization. Set `OPENARC_DMG_UPDATES=1` to require an update feed and fail if the repository is missing. This mode runs the full candidate checks and contacts Apple and castLabs.
-- **Manual updates** apply without a repository or with `OPENARC_DMG_UPDATES=0`. With a repository, the app still links to its downloads. The beta always uses manual updates.
+- **Manual updates** apply without a repository or with `OPENARC_DMG_UPDATES=0`. With a repository, the app updates itself from [its releases](#releases-on-github) instead of a feed.
 
 ```sh
 pnpm install --frozen-lockfile

@@ -752,17 +752,25 @@ export function openSystem(target: 'proxy' | 'accessibility' | 'passwords' | 'ce
 }
 
 let restarting = false
+let confirmed = false
 
 export function relaunchRequested(): boolean {
   return restarting
 }
 
-export function relaunch(): void {
+/** The update prompt already asked, so quitting only stops for unsaved work. */
+export function relaunchConfirmed(): boolean {
+  return confirmed
+}
+
+export function relaunch(asked = false): void {
   if (restarting) return
   restarting = true
+  confirmed = asked
   try {
     app.quit()
   } finally {
     restarting = false
+    confirmed = false
   }
 }

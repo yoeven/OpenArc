@@ -120,6 +120,10 @@ Use the 17 Dec live Default Space trace for dock and undock. Four ⌘S toggles o
   - Storage: an emoji, `icon:<LucideName>` (`SPACE_GLYPHS`), or `●` for none. Plain-text labels must use `spaceLabel()` / `spaceIconText()`.
   - Opened by double-clicking a switcher dot, right-click → Change Space Icon… (anchored), or clicking the Space name row icon.
 
+### Update notices
+
+From two supplied screenshots of stock Arc, not measured live. **New Arc Version Available** is a full-width pill above the bottom bar: about 32 pt high, white at roughly 14% with a lighter 1 px edge. After the update, a near-black card says **Arc updated!** with a small plus, a close button and **What’s new →**. OpenArc leaves out **Gift Arc**. Its 13 px text is smaller than Arc’s so the longer name fits the default sidebar. Light themes are extrapolated. Clicking the pill asks before restarting, since macOS then wants a password for the Keychain.
+
 ## URL pill and Command Bar
 
 - **URL pill:** plain. Developer Mode doesn't tint it. Shows the link and sliders (Site Controls) buttons.

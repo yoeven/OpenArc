@@ -12,6 +12,7 @@ import { cookieDomain } from '@shared/domains'
 import { DEFAULT_THEME } from '@shared/theme'
 import { cleanSiteSearches, SEARCH_ENGINES, shownUrl } from '@shared/urls'
 import { timed } from './perf'
+import { replaceable } from './selfUpdate'
 
 export const uid = (): string => randomUUID().replace(/-/g, '').slice(0, 12)
 
@@ -75,9 +76,18 @@ export const DEFAULT_SETTINGS: Settings = {
   autofillCardAuth: false
 }
 
+/** Both are plain X.Y.Z versions and the first is higher. */
+function newerVersion(version: string, than: unknown): boolean {
+  if (typeof than !== 'string' || ![version, than].every(v => /^\d+\.\d+\.\d+$/.test(v))) return false
+  const [a, b] = [version, than].map(v => v.split('.').map(Number))
+  return (a[0] - b[0] || a[1] - b[1] || a[2] - b[2]) > 0
+}
+
 function defaultState(): AppState {
   const profileId = 'default'
   const space: Space = { id: uid(), name: 'Personal', icon: '✦', profileId, theme: { ...DEFAULT_THEME } }
+  const updatable = !!app.isPackaged && !['oa-isolated-test', 'oa-visible-test', 'use-mock-keychain'].some(flag => app.commandLine.hasSwitch(flag))
+  const feed = updatable && existsSync(join(process.resourcesPath, 'app-update.yml'))
   return {
     profiles: [{ id: profileId, name: 'Default', partition: 'persist:profile-default' }],
     spaces: [space],
@@ -95,7 +105,11 @@ function defaultState(): AppState {
     isDefaultBrowser: false,
     platform: process.platform,
     appVersion: app.getVersion(),
-    hasUpdateFeed: !!app.isPackaged && !['oa-isolated-test', 'oa-visible-test', 'use-mock-keychain'].some(flag => app.commandLine.hasSwitch(flag)) && existsSync(join(process.resourcesPath, 'app-update.yml'))
+    hasUpdateFeed: feed,
+    selfUpdates: updatable && !feed && replaceable(),
+    updateReady: null,
+    updatedTo: null,
+    updateCheckedAt: 0
   }
 }
 
@@ -571,7 +585,12 @@ class Store {
         canRedo: false,
         platform: process.platform,
         appVersion: app.getVersion(),
-        hasUpdateFeed: base.hasUpdateFeed
+        hasUpdateFeed: base.hasUpdateFeed,
+        selfUpdates: base.selfUpdates,
+        updateReady: null,
+        // Versions before 1.0.0 didn't save theirs.
+        updatedTo: newerVersion(base.appVersion, saved.appVersion ?? (app.isPackaged ? '0.0.0' : null)) || saved.updatedTo === base.appVersion ? base.appVersion : null,
+        updateCheckedAt: typeof saved.updateCheckedAt === 'number' ? saved.updateCheckedAt : 0
       }
       if (!this.state.profiles?.length) this.state.profiles = base.profiles
       if (!this.state.spaces?.length) this.state.spaces = base.spaces
@@ -1197,6 +1216,9 @@ class Store {
       archive: s.archive.slice(0, 2000),
       downloads: s.downloads.slice(0, 300),
       settings: s.settings,
+      appVersion: s.appVersion,
+      updatedTo: s.updatedTo,
+      updateCheckedAt: s.updateCheckedAt,
       lastSession: {
         ...s.lastSession,
         activeTabBySpace: Object.fromEntries(Object.entries(s.lastSession.activeTabBySpace).map(([key, id]) => [key, id && tabs[id] ? id : null])),

@@ -28,7 +28,7 @@ export function GeneralPane({
   importOpen: boolean
   setImportOpen: (v: boolean) => void
 }): React.JSX.Element {
-  const updates = useStore((s) => s.app?.hasUpdateFeed)
+  const updates = useStore((s) => s.app?.hasUpdateFeed || s.app?.selfUpdates)
   const isDefault = useStore((s) => s.app?.isDefaultBrowser ?? false)
   return (
     <Pane>

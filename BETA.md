@@ -1,6 +1,6 @@
-# Install the OpenArc beta on macOS
+# Install OpenArc on macOS
 
-This free, open-source preview is for testers. The app and disk images have **ad-hoc signatures**. Apple has not verified the developer or notarized these downloads.
+OpenArc is free and open source. The app and disk images have **ad-hoc signatures**. Apple has not verified the developer or notarized these downloads.
 
 ## Choose and check your download
 
@@ -53,11 +53,11 @@ xattr -dr com.apple.quarantine /Applications/OpenArc.app && open /Applications/O
 
 ## Updates and limitations
 
-OpenArc never downloads or installs an update itself. Choose **OpenArc → Check for Updates…** regularly, or look at the releases page you downloaded it from, because new versions include browser security fixes. Verify the download, quit OpenArc and replace only the app in Applications. Removing the app leaves browser data in your macOS account.
+From 1.0.0, OpenArc downloads new versions itself, checks their signature and installs them when you restart or quit. Turn this off in **Settings → General**. New versions include browser security fixes, so then choose **OpenArc → Check for Updates…** regularly. To update by hand, verify the download, quit OpenArc and replace only the app in Applications. Removing the app leaves browser data in your macOS account.
 
 macOS treats each version as a different app. After an update you may need to:
 
-- Approve the DMG and the app in **Privacy & Security** again.
+- Approve the DMG and the app in **Privacy & Security** again, if you updated by hand.
 - Allow access to **OpenArc Safe Storage** in your Keychain. Enter your Mac login password and choose **Always Allow**. This key protects your saved passwords and the cookies that keep you signed in.
 - Allow camera, microphone, screen recording, location or Full Disk Access again. If a switch is on but has no effect, turn it off and on again and reopen OpenArc. The screen recording and Full Disk Access lists also let you remove OpenArc and add it back.
 
@@ -65,4 +65,4 @@ If you deny the Keychain request, OpenArc stops before it loads your profiles. C
 
 OpenArc receives Google Web Push itself, without a separate browser. Allow notifications for OpenArc in macOS and for the sites you choose. Keep OpenArc running to receive messages after closing a site's last tab. Incognito keeps notifications off.
 
-The beta omits production Widevine signing. Netflix and Prime Video have been tested and work, but other protected video may not play. The iCloud Passwords helper requires Developer ID signing. [PRIVACY.md](PRIVACY.md) in the source archive lists the services OpenArc contacts. To review or build the code, download the matching source archive and start with its README and license.
+This build omits production Widevine signing. Netflix and Prime Video have been tested and work, but other protected video may not play. The iCloud Passwords helper requires Developer ID signing. [PRIVACY.md](PRIVACY.md) in the source archive lists the services OpenArc contacts. To review or build the code, download the matching source archive and start with its README and license.

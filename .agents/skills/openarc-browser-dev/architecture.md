@@ -67,7 +67,8 @@ Internal pages (`openarc://…`): `src/renderer/src/pages/*` (`BrowserSettings`,
 | --- | --- |
 | `index.ts` | App lifecycle, background Widevine registration, preconnect for the restored tab, certificate errors setup, maintenance timers |
 | `perf.ts` | `mark()` for the launch timeline and `timed()` totals (`globalThis.oaPerf`), read over `--inspect` by `scripts/perf-launch.mjs`. Imported first so the `entry` mark is the bundle's first statement |
-| `updater.ts` | Update checks; loads `electron-updater` on the first real check |
+| `updater.ts` | Update checks and prompts. With a Squirrel feed it loads `electron-updater` on the first real check. A background update waits in `updateReady`, which `shell/UpdateNotice.tsx` shows as a sidebar pill |
+| `selfUpdate.ts` | Updates for copies without an Apple certificate: signed checksums, download, checks and the swap as the last step of quitting |
 | `store.ts` | State, defaults (`DEFAULT_SETTINGS`), atomic persistence and backup, scoped downloads, broadcast (`update` for general changes, `updateWindow` for a window and its last session, `patchTab` for one tab), `readSavedState` |
 | `windows.ts` | `BrowserWindowController`: the glass window, views, slots, overlay, Command Bar backdrop snapshots, HUDs (swipe prewarms once navigation history exists), sidebar collapse, Split View, Peek, hover watch, `popupMenu`, traffic lights, the `OA_TEST_WINDOW` test hook |
 | `viewLayers.ts` | Sets a view's background and corners without the hidden full-window copy Electron paints in the main process |

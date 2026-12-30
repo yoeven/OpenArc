@@ -304,6 +304,7 @@ export interface ActionMap {
   'passwords.edit': [{ profileId: string } & ({ origin: string } | { id: string }), { item?: { id: string; origin: string; username: string }; error?: string }]
   'passwords.remove': [{ profileId: string; id: string }, boolean]
   'app.checkForUpdates': [void, void]
+  'app.dismissUpdated': [void, void]
   'app.exportData': [void, boolean]
   'profile.clearData': [{ profileId: string; what: ('history' | 'archive' | 'cache' | 'cookies' | 'siteData')[] }, void]
 

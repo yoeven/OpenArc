@@ -7,6 +7,15 @@ on:
         description: Include the standalone Google Web Push receiver (enabled by default)
         type: boolean
         default: true
+  # release.yml publishes the images this checks.
+  workflow_call:
+    inputs:
+      google_push:
+        type: boolean
+        default: true
+      release:
+        type: boolean
+        default: true
   push:
     branches: ['release/**', 'codex/production-arcmod']
 
@@ -20,7 +29,7 @@ env:
 
 jobs:
   images:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[verify-dmg]')
+    if: inputs.release || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[verify-dmg]')
     runs-on: macos-26
     timeout-minutes: 15
     steps:

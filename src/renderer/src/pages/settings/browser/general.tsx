@@ -624,7 +624,7 @@ export function ResetPage(): React.JSX.Element {
 }
 
 export function AboutPage({ settings, info, searching }: PageProps): React.JSX.Element {
-  const updates = useStore((s) => s.app?.hasUpdateFeed)
+  const updates = useStore((s) => s.app?.hasUpdateFeed || s.app?.selfUpdates)
   const v = info?.versions
   const versions: [string, string | undefined][] = [
     ['Chromium', v?.chrome],

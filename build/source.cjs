@@ -22,7 +22,7 @@ const buildInputs = Object.freeze([
 const files = new Set([
   ...appearanceFiles,
   '.agents/skills/openarc-browser-dev/scripts/soak-energy.c',
-  '.github/workflows/ci.yml', '.github/workflows/dmg.yml', '.gitignore', 'AGENTS.md', 'BETA.md', 'BROWSER_JOURNEYS.md', 'CHANGELOG.md', 'CLAUDE.md', 'LICENSE', 'PERMISSION_COVERAGE.md', 'PRIVACY.md', 'PRODUCTION_REVIEW.md', 'README.md', 'SECURITY.md',
+  '.github/workflows/ci.yml', '.github/workflows/dmg.yml', '.github/workflows/release.yml', '.gitignore', 'AGENTS.md', 'BETA.md', 'BROWSER_JOURNEYS.md', 'CHANGELOG.md', 'CLAUDE.md', 'LICENSE', 'PERMISSION_COVERAGE.md', 'PRIVACY.md', 'PRODUCTION_REVIEW.md', 'README.md', 'SECURITY.md',
   'docs/banner.png', 'docs/guide.md', 'docs/safe-browsing.md', 'docs/development.md', 'docs/web-push.md', 'docs/distribution.md',
   'deploy/push/README.md', 'deploy/push/render.cjs', 'deploy/push/preflight.cjs',
   'electron-builder.yml', 'electron.vite.config.ts', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', 'tsconfig.node.json', 'tsconfig.web.json',

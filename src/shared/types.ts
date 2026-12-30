@@ -470,6 +470,14 @@ export interface AppState {
   platform: string
   appVersion: string
   hasUpdateFeed: boolean
+  /** Without a feed, OpenArc can download a signed release and replace itself. */
+  selfUpdates: boolean
+  /** A checked update that installs at the next restart. */
+  updateReady: string | null
+  /** The first run after an update, until its card is closed. */
+  updatedTo: string | null
+  /** When a background or manual update check last finished. */
+  updateCheckedAt: number
 }
 
 interface LastSession {

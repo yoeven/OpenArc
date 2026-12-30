@@ -1,9 +1,12 @@
 import { app, autoUpdater as nativeUpdater, dialog, shell } from 'electron'
 import { HOMEPAGE } from '@shared/help'
 import type { AppUpdater, UpdateCheckResult, UpdateDownloadedEvent } from 'electron-updater'
+import { relaunch } from './browserSettings'
 import { profileSession } from './profiles'
+import { stageUpdate as stageRelease, takeFailedUpdate } from './selfUpdate'
 import { store } from './store'
 import { transport } from './threatProtection'
+import { windows } from './windows'
 
 let updater: AppUpdater | null = null
 let checking: Promise<void> | undefined
@@ -12,7 +15,23 @@ let readyVersion: string | undefined
 let scheduled = false
 let quitting = false
 
-app.once('will-quit', () => (quitting = true))
+let transfer: AbortController | undefined
+
+app.once('will-quit', () => {
+  quitting = true
+  transfer?.abort(new Error('OpenArc is quitting.'))
+})
+
+const HOUR = 3_600_000
+const checked = (): void => store.update((s) => { s.updateCheckedAt = Date.now() })
+// A clock that was set back must not postpone the next check.
+const checkedToday = (): boolean => Date.now() >= store.state.updateCheckedAt && Date.now() - store.state.updateCheckedAt < 24 * HOUR
+
+/** The sidebar shows a pill while an update waits. */
+function setReady(version?: string): void {
+  readyVersion = version
+  if (store.state.updateReady !== (version ?? null)) store.update((s) => { s.updateReady = version ?? null }, { persist: false })
+}
 
 function isolated(): boolean {
   // The macOS updater cache and the installed app are shared across user data directories.
@@ -30,7 +49,7 @@ async function loadUpdater(): Promise<AppUpdater> {
   autoUpdater.allowPrerelease = false
   autoUpdater.allowDowngrade = false
   autoUpdater.on('error', (err) => {
-    readyVersion = undefined
+    setReady()
     console.warn('Auto-update error', err?.message)
   })
   return (updater = autoUpdater)
@@ -118,7 +137,7 @@ async function stageUpdate(client: AppUpdater, result: UpdateCheckResult): Promi
 
 export function checkForUpdates(interactive = false): Promise<void> {
   if (quitting || isolated()) return Promise.resolve()
-  if (!interactive && (!store.state.hasUpdateFeed || !store.state.settings.autoUpdate || readyVersion)) return Promise.resolve()
+  if (!interactive && (!(store.state.hasUpdateFeed || store.state.selfUpdates) || !store.state.settings.autoUpdate || readyVersion)) return Promise.resolve()
   showResult ||= interactive
   return (checking ??= runCheck().catch((err) => console.warn('Update dialog failed', err)).finally(() => {
     checking = undefined
@@ -126,11 +145,11 @@ export function checkForUpdates(interactive = false): Promise<void> {
   }))
 }
 
-/** The newest published version above this copy. A build without a feed links to it and never downloads it. */
-async function newerDownload(): Promise<string | undefined> {
+/** The newest published version above this copy. */
+async function newerDownload(stable = false): Promise<string | undefined> {
   const signal = AbortSignal.timeout(15_000)
   const late = new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(new Error('Timed out')), { once: true }))
-  const list = async (): Promise<{ tag_name?: unknown; draft?: unknown }[]> => {
+  const list = async (): Promise<{ tag_name?: unknown; draft?: unknown; prerelease?: unknown }[]> => {
     // A separate session keeps cookies and extensions out and follows the Default profile's proxy.
     const network = await transport(profileSession('default'))
     const res = await network.fetch(HOMEPAGE.replace('https://github.com/', 'https://api.github.com/repos/') + '/releases?per_page=20', {
@@ -142,7 +161,7 @@ async function newerDownload(): Promise<string | undefined> {
   // Tags up to 0.1.7 carry a suffix that the app version omits, so only X.Y.Z counts.
   const parts = (value: unknown): number[] | undefined => /^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:-[\da-z.-]+)?$/i.exec(typeof value === 'string' ? value : '')?.slice(1).map(Number)
   const compare = (a: number[], b: number[]): number => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]
-  const newest = (await Promise.race([late, list()])).filter((r) => r && !r.draft).map((r) => parts(r.tag_name)).filter((v) => !!v).sort(compare).at(-1)
+  const newest = (await Promise.race([late, list()])).filter((r) => r && !r.draft && !(stable && r.prerelease)).map((r) => parts(r.tag_name)).filter((v) => !!v).sort(compare).at(-1)
   const current = parts(app.getVersion())
   if (!newest || !current) throw new Error('No release version to compare')
   return compare(newest, current) > 0 ? newest.join('.') : undefined
@@ -170,7 +189,66 @@ async function checkDownloads(): Promise<void> {
   if (response === 0 && !quitting) void shell.openExternal(page)
 }
 
+let failedVersion: string | undefined
+
+/** Downloads a signed release from the project's page. See selfUpdate.ts. */
+async function runSelfUpdate(): Promise<void> {
+  try {
+    if (!readyVersion) {
+      const failed = takeFailedUpdate()
+      if (failed) {
+        failedVersion = failed
+        const { response } = await dialog.showMessageBox({
+          type: 'warning',
+          message: `OpenArc ${failed} could not be installed.`,
+          detail: 'macOS didn’t let OpenArc replace itself. Allow OpenArc in System Settings → Privacy & Security → App Management, or install the new version from the downloads page.',
+          buttons: ['Open Downloads', 'Close'],
+          defaultId: 0,
+          cancelId: 1
+        })
+        if (response === 0 && !quitting) void shell.openExternal(HOMEPAGE + '/releases')
+        return
+      }
+      const version = await newerDownload(true)
+      if (quitting || (!showResult && (!store.state.settings.autoUpdate || (version && version === failedVersion)))) return
+      if (!version) {
+        checked()
+        if (showResult) await dialog.showMessageBox({ message: 'OpenArc is up to date.', detail: `Version ${app.getVersion()}` })
+        return
+      }
+      if (showResult) windows.focused()?.toast(`Downloading OpenArc ${version}…`)
+      const stop = (transfer = new AbortController())
+      const unsubscribe = store.onChange(() => {
+        if (!showResult && !store.state.settings.autoUpdate) stop.abort(new Error('Automatic updates were turned off.'))
+      })
+      try {
+        const network = await transport(profileSession('default'))
+        await stageRelease(version, (url, signal) => network.fetch(url, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', bypassCustomProtocolHandlers: true, signal }), stop.signal)
+      } finally {
+        unsubscribe()
+        transfer = undefined
+      }
+      setReady(version)
+      checked()
+    }
+    if (quitting || !showResult) return
+    const { response } = await dialog.showMessageBox({
+      type: 'info',
+      message: `OpenArc ${readyVersion} is ready to install`,
+      detail: 'Restart now to finish updating, or it will install the next time you quit. Restarting closes calls and Incognito windows.\n\nWhen macOS asks about “OpenArc Safe Storage”, enter your Mac password and choose Always Allow to stay signed in to your sites.',
+      buttons: ['Restart Now', 'Later'],
+      defaultId: 0,
+      cancelId: 1
+    })
+    if (response === 0 && !quitting) relaunch(true)
+  } catch (err) {
+    console.warn('Update failed', err instanceof Error ? err.message : err)
+    if (showResult && !quitting) await dialog.showMessageBox({ type: 'warning', message: 'Could not update OpenArc.', detail: err instanceof Error && !/net::|HTTP|Command failed|JSON/.test(err.message) ? err.message : 'Check your connection and try again.' })
+  }
+}
+
 async function runCheck(): Promise<void> {
+  if (store.state.selfUpdates) return runSelfUpdate()
   if (!store.state.hasUpdateFeed) {
     if (showResult && HOMEPAGE) return checkDownloads()
     if (showResult) await dialog.showMessageBox({ message: 'This copy of OpenArc uses manual updates.', detail: 'There’s no update feed for this build. Download the latest version from the same source, quit OpenArc and replace the app in Applications.' })
@@ -183,14 +261,17 @@ async function runCheck(): Promise<void> {
       const result = await bounded(() => client.checkForUpdates())
       if (quitting || (!showResult && !store.state.settings.autoUpdate)) return
       if (!result?.isUpdateAvailable) {
+        checked()
         if (showResult && !result) await dialog.showMessageBox({ type: 'warning', message: 'Updates are unavailable for this installation.' })
         else if (showResult) await dialog.showMessageBox({ message: 'OpenArc is up to date.', detail: `Version ${app.getVersion()}` })
         return
       }
       await stageUpdate(client, result)
-      readyVersion = result.updateInfo.version
+      setReady(result.updateInfo.version)
+      checked()
     }
-    if (quitting) return
+    // A background update waits in the sidebar.
+    if (quitting || !showResult) return
     const version = readyVersion
     const res = await dialog.showMessageBox({
       type: 'info',
@@ -207,22 +288,23 @@ async function runCheck(): Promise<void> {
 }
 
 export function scheduleUpdateChecks(): void {
-  if (quitting || scheduled || isolated() || !store.state.hasUpdateFeed) return
+  if (quitting || scheduled || isolated() || !(store.state.hasUpdateFeed || store.state.selfUpdates)) return
   scheduled = true
   let enabled = store.state.settings.autoUpdate
   let timer: ReturnType<typeof setTimeout> | undefined
-  function next(delay: number): void {
+  // Timers stop while the Mac sleeps, so an hourly look at the clock keeps to one check a day. A failed check gets another try.
+  function next(delay: number, due = false): void {
     clearTimeout(timer)
     if (enabled && !quitting) timer = setTimeout(() => {
-      void checkForUpdates(false)
-      next(4 * 3_600_000)
+      if (due || !checkedToday()) void checkForUpdates(false)
+      next(HOUR)
     }, delay)
   }
   next(30_000)
   const unsubscribe = store.onChange(() => {
     if (enabled === store.state.settings.autoUpdate) return
     enabled = store.state.settings.autoUpdate
-    next(0)
+    next(0, true)
   })
   app.once('will-quit', () => {
     unsubscribe()

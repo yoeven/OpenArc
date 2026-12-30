@@ -8,7 +8,7 @@ Websites and extensions have their own policies. OpenArc itself also contacts th
 | --- | --- | --- | --- |
 | Google, DuckDuckGo or Bing, whichever is your search engine | While you type in the Command Bar. Google is the default. Other search engines get nothing while you type | The text typed so far. OpenArc leaves out text it recognizes as a web address, file path or email address | Turn off **Browser Settings → Search engine → Show search suggestions** |
 | GitHub | At startup and about every eight hours | A request for the [phishing and malware list](docs/safe-browsing.md) | Turn off **Update the list automatically** in **Browser Settings → Privacy and security → Security** |
-| GitHub | When you choose **Check for Updates…** in a copy that updates manually | A request for the list of OpenArc releases | Don’t use the command |
+| GitHub | Once a day and when you choose **Check for Updates…** | A request for the list of OpenArc releases, then the new version’s files. No cookies or account details | Turn off **Settings → General → Automatically update my OpenArc** and don’t use the command |
 | Google | At startup and regularly while OpenArc is open | A request for the Widevine component, which plays protected video, with its version and basic system details | There is no setting for this |
 | Google | When a profile first opens | A request for the uBlock Origin Lite extension, which every profile starts with | There is no setting for this. You can remove the extension afterwards |
 | Google | When you install an extension, then at startup and every few hours | The IDs of your Chrome Web Store extensions, the Chromium version, your Mac’s chip type and a random ID that changes when you restart OpenArc | Remove the extensions |

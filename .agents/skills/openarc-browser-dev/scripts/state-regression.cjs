@@ -4,7 +4,7 @@ const ts = require('typescript'),
 const assert = require('node:assert/strict'),
   path = require('node:path')
 const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'oa-state-'))
-const app = Object.assign(new (require('node:events').EventEmitter)(), { getPath: () => dir, getVersion: () => '' })
+const app = Object.assign(new (require('node:events').EventEmitter)(), { getPath: () => dir, getVersion: () => '', commandLine: { hasSwitch: () => true } })
 const modules = {
   electron: { app },
   './uiSecurity': { isUiDocument: () => true },
@@ -943,6 +943,42 @@ async function run() {
     } finally {
       console.warn = warn
     }
+  }
+  {
+    // The card after an update shows until it is closed, and never on a first run.
+    const { getVersion } = app
+    const file = path.join(dir, 'state.json')
+    const launch = version => {
+      app.getVersion = () => version
+      const { store } = load('store')
+      store.load()
+      return store
+    }
+    const opened = (saved, version) => {
+      fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), appVersion: undefined, updatedTo: undefined, ...saved }))
+      return launch(version).state
+    }
+    for (const [saved, version, expected] of [
+      [{ appVersion: '0.1.10' }, '1.0.0', '1.0.0'], [{ appVersion: '1.9.0' }, '1.10.0', '1.10.0'], [{ appVersion: '1.0.0' }, '1.0.0', null],
+      [{ appVersion: '1.0.0', updatedTo: '1.0.0' }, '1.0.0', '1.0.0'], [{ appVersion: '1.0.1', updatedTo: '1.0.1' }, '1.0.0', null], [{}, '1.0.0', null], [{ appVersion: 7 }, '1.0.0', null]
+    ]) {
+      const state = opened({ ...saved, updateReady: '9.0.0' }, version)
+      assert.deepEqual([state.updatedTo, state.updateReady, state.appVersion], [expected, null, version], JSON.stringify(saved))
+    }
+    app.isPackaged = true
+    assert.equal(opened({}, '1.0.0').updatedTo, '1.0.0', 'Coming from a version that saved none')
+    app.isPackaged = false
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), appVersion: '1.0.0' }))
+    const quit = (version, change = () => {}) => {
+      const store = launch(version)
+      const { updatedTo } = store.state
+      change(store.state)
+      fs.writeFileSync(file, store.serialize(true))
+      return updatedTo
+    }
+    assert.deepEqual([quit('1.0.0'), quit('1.0.1', s => { s.updateCheckedAt = 5 }), quit('1.0.1', s => { s.updatedTo = null }), quit('1.0.1')], [null, '1.0.1', '1.0.1', null], 'The card stays until it is closed')
+    assert.equal(launch('1.0.1').state.updateCheckedAt, 5)
+    app.getVersion = getVersion
   }
   console.log('Session recovery, undo, archive and history checks passed')
 }

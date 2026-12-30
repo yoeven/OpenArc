@@ -8,13 +8,14 @@ Shared project skills live in [`.agents/skills/`](.agents/skills/). Before worki
 
 - **Follow the latest clarification.** Keep the original goal and any compatible earlier requests. Reproduce the exact route the user took, including the starting Space, active window and input method. See [product preferences](.agents/skills/openarc-browser-dev/arc-parity.md#product-preferences) for recurring examples.
 - **Look one step further.** Trace the cause to other callers and check the closest cases that could break in the same way. Add a regression that fails on the old behavior. Keep routine checks focused. When the user requests a broad parallel review, give each agent a distinct issue and combine the evidence before building.
-- **Finish the task before handing it back.** Answer direct questions first. Keep progress updates brief. In the final answer, say what changed, what passed and what remains uncertain. Distinguish a local install from a private branch, a draft release and a published download. Keep the repository and draft private unless the owner explicitly changes that plan.
+- **Finish the task before handing it back.** Answer direct questions first. Keep progress updates brief. In the final answer, say what changed, what passed and what remains uncertain. Distinguish a local install from a private branch, a draft release and a published download. The repository is public. Publish a release only when the owner asks.
 - **Keep shared notes useful and impersonal.** Record the reusable preference or decision and the evidence behind it. Leave out personal identifiers, account details, private URLs, signing material and one-time approvals. Follow the [maintenance checklist](.agents/skills/maintain-openarc-skills/SKILL.md) when a correction changes the guidance.
 
 ## Always
 
 - **Name:**
   - Product: **OpenArc**, never "Arc" or "Open Arc". The one exception is the slogan on the README banner, "The Open Arc browser". The mini window is "Little OpenArc".
+  - Pushing a new `version` in `package.json` to `main` [publishes it to everyone](docs/distribution.md#releases-on-github). Change it only for an intended release, with a matching `CHANGELOG.md` section.
   - Versions are plain `X.Y.Z` in tags, titles, file names and release notes. Never add `beta.1` or another suffix.
   - Bundle id `com.openarc.browser`, user data `~/Library/Application Support/OpenArc`, internal scheme `openarc://`.
 - **Reference:**

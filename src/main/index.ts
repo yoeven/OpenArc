@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Rect, WindowState } from '@shared/types'
 import { startMaintenance } from './archive'
-import { cookieBlockingAtLaunch, hardwareAccelerationAtLaunch, relaunchRequested } from './browserSettings'
+import { cookieBlockingAtLaunch, hardwareAccelerationAtLaunch, relaunchConfirmed, relaunchRequested } from './browserSettings'
 import { setupClientCertificates } from './clientCertificates'
 import { clearOnExit } from './clearOnExit'
 import { refreshDefaultBrowser } from './commands'
@@ -25,6 +25,7 @@ import { flushLocalIndexes } from './siteData'
 import { beginSession, offerStartupRecovery } from './startupRecovery'
 import { store } from './store'
 import { tabs } from './tabs'
+import { installStagedUpdate } from './selfUpdate'
 import { scheduleUpdateChecks } from './updater'
 import { isolatedTestVault } from './vaultIsolation'
 import { pip } from './pip'
@@ -300,7 +301,7 @@ app.on('before-quit', (event) => {
     // Quit closes all windows in this turn. A veto must not authorize a later window close.
     windows.downloadQuitApproved = true
     setImmediate(() => { windows.downloadQuitApproved = false })
-  } else if (drafts || (store.state.settings.warnBeforeQuit && windows.all().length > 0)) {
+  } else if (drafts || (store.state.settings.warnBeforeQuit && !relaunchConfirmed() && windows.all().length > 0)) {
     const choice = dialog.showMessageBoxSync({
       type: 'question',
       message: relaunch ? 'Restart OpenArc?' : 'Quit OpenArc?',
@@ -353,6 +354,7 @@ app.on('will-quit', event => {
   store.persistNow()
 })
 app.once('quit', () => {
+  installStagedUpdate()
   // Electron cannot cancel an already scheduled relaunch.
   if (quitting?.relaunch) app.relaunch({ args: launch.restartArgs })
 })

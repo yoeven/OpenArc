@@ -1,5 +1,10 @@
 # OpenArc release notes
 
+## 1.0.0
+
+- **OpenArc updates itself.** It downloads a new version in the background and checks its signature. **New OpenArc Version Available** then appears at the bottom of the sidebar. Click it to restart, or it installs when you quit. Turn this off in **Settings → General**. Coming from an earlier version, install 1.0.0 once by hand.
+- macOS asks about **OpenArc Safe Storage** after each update. Enter your Mac password and choose **Always Allow** to stay signed in to your sites.
+
 ## 0.1.10
 
 - **Importing from Chrome, Brave or Edge brings your open tabs.** They go into Today, and tabs you pinned there are pinned here.

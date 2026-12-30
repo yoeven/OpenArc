@@ -14,10 +14,14 @@ function launch(flags = [], homepage = '') {
     url: 'OpenArc-2.0.0' + suffix, size: 123, sha512: Buffer.alloc(64, 9).toString('base64')
   }))
   const app = Object.assign(new EventEmitter(), { getVersion: () => '1.0.0', commandLine: { hasSwitch: flag => flags.includes(flag) } })
-  const state = { hasUpdateFeed: true, settings: { autoUpdate: true } }
+  const state = { hasUpdateFeed: true, updateReady: null, updateCheckedAt: 0, settings: { autoUpdate: true } }
   const observers = new Set()
   const store = {
     state,
+    update(fn) {
+      fn(state)
+      for (const observer of observers) observer()
+    },
     onChange(fn) {
       observers.add(fn)
       return () => observers.delete(fn)
@@ -28,6 +32,7 @@ function launch(flags = [], homepage = '') {
   const timers = new Set()
   const h = {
     app, state, client, native, timers, imports: 0, checks: 0, downloads: 0, installs: 0, cancellations: 0,
+    relaunches: [], toasts: [], staged: [], failed: undefined, stage: async version => { h.staged.push(version) },
     requests: [], opened: [], deadlines: [], prompts: [], reply: { response: 1 }, feed: 'http://127.0.0.1:5555',
     result: { isUpdateAvailable: true, updateInfo: { tag: 'v2.0.0', version: '2.0.0', files }, cancellationToken: { cancel: () => h.cancellations++ } },
     enable() {
@@ -92,6 +97,9 @@ function launch(flags = [], homepage = '') {
     if (name === './profiles') return { profileSession: id => id }
     if (name === './threatProtection') return { transport: async profile => (assert.equal(profile, 'default'), { fetch: async (url, options) => (h.requests.push({ url, ...options }), h.releases()) }) }
     if (name === './store') return { store }
+    if (name === './browserSettings') return { relaunch: asked => h.relaunches.push(asked) }
+    if (name === './windows') return { windows: { focused: () => ({ toast: text => h.toasts.push(text) }) } }
+    if (name === './selfUpdate') return { takeFailedUpdate: () => { const version = h.failed; h.failed = undefined; return version }, stageUpdate: (...args) => h.stage(...args) }
     if (name === 'electron-updater') {
       h.imports++
       return { default: { autoUpdater: client } }
@@ -134,8 +142,8 @@ async function main() {
     h.handoff()
     h.ready()
     await tick()
-    assert.equal(h.prompts.length, 1)
-    h.fire(4 * 3_600_000)
+    assert.deepEqual([h.prompts.length, h.state.updateReady], [0, '2.0.0'], 'A background update waits in the sidebar')
+    h.fire(3_600_000)
     assert.equal(h.checks, 1)
     h.app.emit('will-quit')
     assert.equal(h.timers.size, 0)
@@ -215,6 +223,111 @@ async function main() {
     assert.deepEqual([h.imports, h.checks, h.downloads, h.installs], [0, 0, 0, 0])
     h.clean()
   }
+  // Copies that replace themselves
+  const release = (tag_name, prerelease = false) => ({ tag_name, draft: false, prerelease })
+  const own = (releases = json([release('v1.0.1'), release('v3.0.0', true), { tag_name: 'v4.0.0', draft: true }])) => {
+    const h = launch([], 'https://github.com/example/browser')
+    Object.assign(h.state, { hasUpdateFeed: false, selfUpdates: true })
+    h.releases = releases
+    return h
+  }
+  {
+    const h = own()
+    h.scheduleUpdateChecks()
+    h.fire(30_000)
+    await tick()
+    await tick()
+    assert.deepEqual(h.staged, ['1.0.1'], 'The newest stable release')
+    assert.deepEqual([h.prompts, h.relaunches, h.toasts, h.state.updateReady], [[], [], [], '1.0.1'], 'A background update waits in the sidebar')
+    h.fire(3_600_000)
+    assert.equal(h.requests.length, 1, 'The staged copy is kept')
+    await h.checkForUpdates(true)
+    assert.match(h.prompts[0].message, /^OpenArc 1\.0\.1 is ready to install/)
+    assert.match(h.prompts[0].detail, /next time you quit[^]*Always Allow/)
+    assert.deepEqual([h.relaunches, h.state.updateReady], [[], '1.0.1'], 'Later leaves the pill')
+    h.reply = { response: 0 }
+    await h.checkForUpdates(true)
+    assert.deepEqual([h.staged.length, h.relaunches], [1, [true]])
+    h.app.emit('will-quit')
+    assert.equal(h.timers.size, 0)
+  }
+  {
+    // Once a day by the clock, across launches. A failed check tries again within the hour.
+    const h = own(json([release('v1.0.0')]))
+    const hour = async () => { h.fire(3_600_000); for (let i = 0; i < 10; i++) await tick() }
+    h.state.updateCheckedAt = Date.now() - 60_000
+    h.scheduleUpdateChecks()
+    h.fire(30_000)
+    await tick()
+    await hour()
+    assert.equal(h.requests.length, 0, 'Checked already today')
+    h.state.updateCheckedAt = Date.now() - 25 * 3_600_000
+    h.releases = () => { throw new TypeError('net::ERR_INTERNET_DISCONNECTED') }
+    await hour()
+    await hour()
+    assert.equal(h.requests.length, 2)
+    h.releases = json([release('v1.0.0')])
+    await hour()
+    await hour()
+    assert.equal(h.requests.length, 3)
+    assert.ok(Date.now() - h.state.updateCheckedAt < 5000)
+    h.state.updateCheckedAt = Date.now() + 9e8
+    await hour()
+    assert.equal(h.requests.length, 4, 'A clock set back')
+    h.disable()
+    h.enable()
+    h.fire(0)
+    await tick()
+    assert.equal(h.requests.length, 5, 'Turning updates on checks right away')
+    h.app.emit('will-quit')
+    assert.equal(h.timers.size, 0)
+  }
+  {
+    const h = own(json([release('v1.0.0')]))
+    await h.checkForUpdates()
+    assert.equal(h.prompts.length, 0)
+    await h.checkForUpdates(true)
+    assert.match(h.prompts[0].message, /up to date/)
+    h.state.settings.autoUpdate = false
+    await h.checkForUpdates()
+    assert.equal(h.requests.length, 2)
+    h.clean()
+  }
+  for (const [error, detail] of [['net::ERR_FAILED', /^Check your connection/], ['The download doesn’t match its checksum, so nothing was installed.', /checksum/]]) {
+    const h = own()
+    h.stage = async () => { throw Error(error) }
+    await h.checkForUpdates()
+    assert.equal(h.prompts.length, 0, 'A background failure stays quiet')
+    await h.checkForUpdates(true)
+    assert.match(h.prompts[0].detail, detail)
+    assert.equal(h.toasts.length, 1)
+    h.clean()
+  }
+  for (const stop of ['off', 'quit']) {
+    const h = own()
+    h.stage = (_version, _get, signal) => new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+    const check = h.checkForUpdates()
+    await tick()
+    await tick()
+    if (stop === 'off') h.disable()
+    else h.app.emit('will-quit')
+    await check
+    assert.deepEqual([h.prompts, h.relaunches], [[], []])
+  }
+  {
+    const h = own()
+    h.failed = '1.0.1'
+    h.reply = { response: 0 }
+    await h.checkForUpdates()
+    assert.match(h.prompts[0].message, /1\.0\.1 could not be installed/)
+    assert.deepEqual(h.opened, ['https://github.com/example/browser/releases'])
+    h.reply = { response: 1 }
+    await h.checkForUpdates()
+    assert.equal(h.staged.length, 0, 'The same version waits for a request')
+    await h.checkForUpdates(true)
+    assert.deepEqual(h.staged, ['1.0.1'])
+    h.clean()
+  }
   for (const stop of ['timeout', 'quit']) {
     const h = launch([], 'https://github.com/example/browser')
     h.state.hasUpdateFeed = false
@@ -265,7 +378,7 @@ async function main() {
     const h = launch()
     const answer = Promise.withResolvers()
     h.reply = answer.promise
-    const check = h.checkForUpdates()
+    const check = h.checkForUpdates(true)
     await tick()
     h.ready()
     h.handoff()
@@ -364,7 +477,8 @@ async function main() {
     h.ready()
     await check
     assert.equal(h.cancellations, stage === 'transfer' ? 1 : 0)
-    assert.equal(h.prompts.length, stage === 'transfer' ? 0 : 1)
+    assert.equal(h.prompts.length, stage === 'joined' ? 1 : 0)
+    assert.equal(h.state.updateReady, stage === 'transfer' ? null : '2.0.0')
     h.clean()
   }
   for (const stop of ['staging', 'prompt', 'late-error']) {
@@ -376,7 +490,11 @@ async function main() {
     h.handoff()
     if (stop !== 'staging') h.ready()
     await tick()
-    if (stop === 'late-error') h.native.emit('error', new Error('Update no longer available'))
+    if (stop === 'late-error') {
+      assert.equal(h.state.updateReady, '2.0.0')
+      h.native.emit('error', new Error('Update no longer available'))
+      assert.equal(h.state.updateReady, null)
+    }
     else h.app.emit('will-quit')
     answer.resolve({ response: 0 })
     await check
