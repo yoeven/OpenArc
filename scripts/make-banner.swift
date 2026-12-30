@@ -1,11 +1,12 @@
-// Draws the README banner in the icon's style. Needs macOS 15 or later.
+// Draws the README banner. Needs macOS 15 or later.
 // Usage: swift scripts/make-banner.swift build/icon.png docs/banner.png
 import ImageIO
 import SwiftUI
 
 let size = CGSize(width: 1280, height: 480)
-let ink = LinearGradient(colors: [Color(hex: 0x3a3b3d), Color(hex: 0x111214)], startPoint: .top, endPoint: .bottom)
-let line = 5.0
+let paper = Color(hex: 0xfffdf5)
+let blue = Color(hex: 0x3139fb)
+let ink = Color(hex: 0x17162b)
 
 extension Color {
   init(hex: UInt32) {
@@ -13,134 +14,194 @@ extension Color {
   }
 }
 
-struct Wash: View {
+// Seeded, so every run draws the same file
+struct Grain: View {
+  static let tile: CGImage = {
+    var seed: UInt64 = 7
+    let bytes = (0..<256 * 256).map { _ -> UInt8 in
+      seed = seed &* 6364136223846793005 &+ 1442695040888963407
+      return UInt8(seed >> 56)
+    }
+    return CGImage(width: 256, height: 256, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: 256, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: [], provider: CGDataProvider(data: Data(bytes) as CFData)!, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+  }()
+  var opacity = 0.1
+  var body: some View { Image(decorative: Grain.tile, scale: 1.6).resizable(resizingMode: .tile).blendMode(.overlay).opacity(opacity) }
+}
+
+struct Scallops: Shape {
+  func path(in rect: CGRect) -> Path {
+    let step = 16.0
+    var path = Path()
+    path.move(to: CGPoint(x: 0, y: rect.maxY))
+    path.addLine(to: CGPoint(x: 0, y: step / 2))
+    for x in stride(from: 0.0, to: rect.maxX, by: step) {
+      path.addArc(center: CGPoint(x: x + step / 2, y: step / 2), radius: step / 2, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
+    }
+    path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+    path.closeSubpath()
+    return path
+  }
+}
+
+struct Hill: Shape {
+  var points: [Double]
+  func path(in rect: CGRect) -> Path {
+    let step = rect.width / Double(points.count - 1)
+    let at = { (i: Int) in CGPoint(x: Double(i) * step, y: points[i] * rect.height) }
+    var path = Path()
+    path.move(to: at(0))
+    for i in 1..<points.count {
+      let from = at(i - 1), to = at(i)
+      path.addCurve(to: to, control1: CGPoint(x: from.x + step / 2, y: from.y), control2: CGPoint(x: to.x - step / 2, y: to.y))
+    }
+    path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+    path.addLine(to: CGPoint(x: 0, y: rect.maxY))
+    path.closeSubpath()
+    return path
+  }
+}
+
+struct Landscape: View {
+  func hill(_ points: [Double], _ top: UInt32, _ bottom: UInt32) -> some View {
+    Hill(points: points).fill(LinearGradient(colors: [Color(hex: top), Color(hex: bottom)], startPoint: UnitPoint(x: 0.5, y: 0.4), endPoint: .bottom))
+  }
   var body: some View {
-    MeshGradient(width: 4, height: 3, points: [
-      [0, 0], [0.3, 0], [0.7, 0], [1, 0],
-      [0, 0.5], [0.34, 0.45], [0.66, 0.55], [1, 0.45],
-      [0, 1], [0.3, 1], [0.68, 1], [1, 1]
-    ], colors: [
-      Color(hex: 0xc4efe0), Color(hex: 0xf4f3f1), Color(hex: 0xfbe3e6), Color(hex: 0xffc6d1),
-      Color(hex: 0xd3ecea), Color(hex: 0xf3f1f3), Color(hex: 0xc9e6ea), Color(hex: 0xa0e6c1),
-      Color(hex: 0x9db3f3), Color(hex: 0xc6d3f1), Color(hex: 0x9fdcdc), Color(hex: 0x86dcbb)
-    ])
+    ZStack {
+      LinearGradient(stops: [.init(color: Color(hex: 0x5b8cff), location: 0), .init(color: Color(hex: 0xa9c3ff), location: 0.3), .init(color: Color(hex: 0xffd3c9), location: 0.56), .init(color: Color(hex: 0xffb199), location: 0.72)], startPoint: .top, endPoint: .bottom)
+      Circle().fill(RadialGradient(colors: [Color(hex: 0xfff3d6).opacity(0.9), Color(hex: 0xffd9b8).opacity(0)], center: .center, startRadius: 20, endRadius: 170)).frame(width: 340).position(x: 306, y: 232)
+      Circle().fill(Color(hex: 0xfff6e2)).frame(width: 84).position(x: 306, y: 232)
+      hill([0.60, 0.50, 0.59, 0.51], 0xc9a3e6, 0xf2a9b4)
+      hill([0.58, 0.68, 0.61, 0.69], 0x8d7bf0, 0xc08ae0)
+      hill([0.79, 0.69, 0.80, 0.70], 0x4a4df5, 0x7a5fe8)
+      hill([0.79, 0.90, 0.80, 0.90], 0x2404aa, 0x1b0480)
+      Grain(opacity: 0.12)
+    }
   }
 }
 
-struct Outlined: ViewModifier {
-  var radius: Double
-  var fill: Color
-  var width = line
-  func body(content: Content) -> some View {
-    let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-    content.background(shape.fill(fill)).clipShape(shape).overlay(shape.strokeBorder(ink, lineWidth: width))
-  }
-}
-
-struct Bar: View {
-  var width: Double
-  var opacity = 1.0
-  var body: some View { Capsule().fill(ink).opacity(opacity).frame(width: width, height: 6) }
-}
-
-struct Tab: View {
+struct Folder: View {
   var color: Color
-  var width: Double
-  var selected = false
   var body: some View {
-    HStack(spacing: 11) {
-      Circle().fill(color).overlay(Circle().strokeBorder(ink, lineWidth: 3.5)).frame(width: 20, height: 20)
-      Bar(width: width, opacity: selected ? 1 : 0.55)
+    ZStack(alignment: .topLeading) {
+      RoundedRectangle(cornerRadius: 2, style: .continuous).fill(color).frame(width: 8, height: 6)
+      RoundedRectangle(cornerRadius: 3, style: .continuous).fill(color).frame(width: 17, height: 11).offset(y: 2.5)
+    }
+    .frame(width: 17, height: 14, alignment: .topLeading)
+  }
+}
+
+// Made-up site icons
+struct Favicon: View {
+  var kind: Int
+  var side = 17.0
+  let colors: [UInt32] = [0xfb3a4d, 0x3139fb, 0x12b886, 0xffb020, 0x17162b, 0xf25e9b]
+  var body: some View {
+    ZStack {
+      RoundedRectangle(cornerRadius: side * 0.27, style: .continuous).fill(Color(hex: colors[kind]))
+      switch kind {
+      case 0: Circle().fill(.white).padding(side * 0.27)
+      case 1: Circle().trim(from: 0.5, to: 1).stroke(.white, style: StrokeStyle(lineWidth: side * 0.15, lineCap: .round)).padding(side * 0.25).offset(y: side * 0.13)
+      case 2: RoundedRectangle(cornerRadius: side * 0.08).fill(.white).padding(side * 0.29).rotationEffect(.degrees(45))
+      case 3: HStack(spacing: side * 0.1) { ForEach([0.3, 0.54, 0.4], id: \.self) { Capsule().fill(.white).frame(width: side * 0.12, height: side * $0) } }
+      case 4: Circle().strokeBorder(.white, lineWidth: side * 0.13).padding(side * 0.23)
+      default: VStack(spacing: side * 0.11) { ForEach([0.52, 0.36], id: \.self) { Capsule().fill(.white).frame(width: side * $0, height: side * 0.12) } }
+      }
+    }
+    .frame(width: side, height: side)
+  }
+}
+
+struct Row<Icon: View>: View {
+  var title: String
+  var indent = 0.0
+  var selected = false
+  @ViewBuilder var icon: Icon
+  var body: some View {
+    HStack(spacing: 9) {
+      icon.frame(width: 17)
+      Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(ink.opacity(selected ? 1 : 0.8))
       Spacer(minLength: 0)
     }
-    .padding(.horizontal, 11)
-    .frame(width: 176, height: 38)
-    .background {
-      if selected { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white).overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(ink, lineWidth: 3.5)) }
-    }
+    .padding(.leading, 10 + indent)
+    .frame(width: 188, height: 33)
+    .background { if selected { RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.white.opacity(0.95)).shadow(color: ink.opacity(0.14), radius: 2, y: 1) } }
   }
 }
 
 struct Sidebar: View {
-  let tiles = [0xffc6d1, 0xa0e6c1, 0x9db3f3].map { Color(hex: $0) }
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: 8) {
-        ForEach(0..<3, id: \.self) { _ in Circle().strokeBorder(ink, lineWidth: 3.5).frame(width: 15, height: 15) }
+      HStack(spacing: 7) {
+        ForEach([0xff5f57, 0xfebc2e, 0x28c840] as [UInt32], id: \.self) { Circle().fill(Color(hex: $0)).frame(width: 11, height: 11) }
       }
-      .padding(.leading, 6)
-      Bar(width: 78, opacity: 0.55).padding(.leading, 13).frame(width: 176, height: 36, alignment: .leading)
-        .modifier(Outlined(radius: 12, fill: .white.opacity(0.45), width: 3.5)).padding(.top, 17)
-      HStack(spacing: 10) {
-        ForEach(0..<3, id: \.self) { i in
-          Circle().fill(tiles[i]).overlay(Circle().strokeBorder(ink, lineWidth: 3.5)).frame(width: 20, height: 20)
-            .frame(width: 52, height: 44).modifier(Outlined(radius: 12, fill: .white.opacity(0.6), width: 3.5))
-        }
+      .padding(.leading, 6).frame(height: 24)
+      Text("example.com").font(.system(size: 13, weight: .medium)).foregroundStyle(ink.opacity(0.62)).padding(.leading, 12)
+        .frame(width: 188, height: 34, alignment: .leading).background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(0.34))).padding(.top, 9)
+      HStack(spacing: 6) {
+        ForEach([0, 3, 2, 4], id: \.self) { Favicon(kind: $0).frame(width: 42.5, height: 38).background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(0.4))) }
       }
-      .padding(.top, 10)
-      VStack(spacing: 3) {
-        Tab(color: Color(hex: 0xa5dcea), width: 92)
-        Tab(color: Color(hex: 0xffc6d1), width: 70)
-      }
-      .padding(.top, 10)
-      Capsule().fill(ink).opacity(0.22).frame(width: 154, height: 3).padding(.leading, 11).padding(.vertical, 9)
-      VStack(spacing: 3) {
-        Tab(color: Color(hex: 0xa0e6c1), width: 98, selected: true)
-        Tab(color: Color(hex: 0x9db3f3), width: 80)
-        Tab(color: .white, width: 104)
-      }
-    }
-  }
-}
-
-// Concentric open arcs, like the ring in the icon
-struct Page: View {
-  let bands = [0xffc6d1, 0xf6f1f0, 0xa0e6c1, 0xa5dcea, 0x9db3f3].map { Color(hex: $0) }
-  var body: some View {
-    ZStack {
-      Color.white
-      ForEach(0..<5, id: \.self) { i in
-        let side = 376.0 - Double(i) * 66
-        Circle().fill(bands[i]).overlay(Circle().strokeBorder(ink, lineWidth: line)).frame(width: side, height: side).position(x: 207, y: 304)
-      }
+      .padding(.top, 7)
+      Text("Personal").font(.system(size: 12, weight: .semibold)).foregroundStyle(ink.opacity(0.48)).padding(.leading, 10).padding(.top, 15).padding(.bottom, 5)
+      Row(title: "Weekend plans") { Folder(color: blue) }
+      Row(title: "Cabins", indent: 18) { Favicon(kind: 5) }
+      Row(title: "Trail maps", indent: 18) { Favicon(kind: 2) }
+      Row(title: "Recipes") { Folder(color: Color(hex: 0xfb3a4d)) }
+      Rectangle().fill(ink.opacity(0.13)).frame(width: 168, height: 1).padding(.leading, 10).padding(.vertical, 8)
+      Row(title: "Golden hour", selected: true) { Favicon(kind: 1) }
+      Row(title: "Reading list") { Favicon(kind: 4) }
     }
   }
 }
 
 struct CommandBar: View {
   var body: some View {
-    HStack(spacing: 14) {
+    HStack(spacing: 12) {
       ZStack {
-        Circle().strokeBorder(ink, lineWidth: 4).frame(width: 20, height: 20).offset(x: -2, y: -2)
-        Capsule().fill(ink).frame(width: 4, height: 13).rotationEffect(.degrees(-45)).offset(x: 8, y: 8)
+        Circle().strokeBorder(ink.opacity(0.55), lineWidth: 2).frame(width: 14, height: 14).offset(x: -1.5, y: -1.5)
+        Capsule().fill(ink.opacity(0.55)).frame(width: 2, height: 7).rotationEffect(.degrees(-45)).offset(x: 6, y: 6)
       }
-      .frame(width: 26, height: 26)
-      Bar(width: 112)
-      Capsule().fill(Color(hex: 0x5b7cf0)).frame(width: 4, height: 24).padding(.leading, -6)
+      .frame(width: 18, height: 18)
+      HStack(spacing: 3) {
+        Capsule().fill(blue).frame(width: 2, height: 21)
+        Text("Search or Enter URL…").font(.system(size: 17, weight: .regular)).foregroundStyle(ink.opacity(0.42))
+      }
       Spacer(minLength: 0)
     }
-    .padding(.horizontal, 20)
-    .frame(width: 316, height: 60)
-    .modifier(Outlined(radius: 20, fill: .white))
-    .shadow(color: .black.opacity(0.16), radius: 16, y: 9)
+    .padding(.horizontal, 18)
+    .frame(width: 330, height: 54)
+    .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(.white.opacity(0.97)))
+    .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(ink.opacity(0.07), lineWidth: 1))
+    .shadow(color: Color(hex: 0x1b0480).opacity(0.3), radius: 22, y: 12)
   }
 }
 
 struct Window: View {
+  let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
   var body: some View {
-    HStack(alignment: .top, spacing: 16) {
-      Sidebar().padding(.top, 6)
+    HStack(alignment: .top, spacing: 10) {
+      Sidebar().padding(.top, 2)
       ZStack {
-        Page()
-        CommandBar().position(x: 207, y: 112)
+        Landscape()
+        CommandBar().position(x: 219, y: 116)
       }
-      .frame(width: 414, height: 500)
-      .modifier(Outlined(radius: 18, fill: .white, width: 4))
+      .frame(width: 438, height: 440)
+      .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+      .shadow(color: ink.opacity(0.2), radius: 5, y: 1)
     }
-    .padding(17)
-    .background(.white.opacity(0.5))
-    .modifier(Outlined(radius: 32, fill: .clear))
-    .background(RoundedRectangle(cornerRadius: 32, style: .continuous).fill(.white.opacity(0.4)).shadow(color: Color(hex: 0x2a3a66).opacity(0.28), radius: 30, y: 16))
+    .padding(10)
+    .background {
+      ZStack {
+        MeshGradient(width: 3, height: 3, points: [[0, 0], [0.5, 0], [1, 0], [0, 0.5], [0.4, 0.5], [1, 0.5], [0, 1], [0.5, 1], [1, 1]], colors: [
+          Color(hex: 0xffc4b5), Color(hex: 0xffc9d6), Color(hex: 0xb9ccff),
+          Color(hex: 0xf3b6da), Color(hex: 0xd5b8f5), Color(hex: 0x9db6ff),
+          Color(hex: 0xb3a8fb), Color(hex: 0x9aa5ff), Color(hex: 0x8fa0ff)
+        ])
+        Grain()
+      }
+    }
+    .clipShape(shape)
+    .overlay(shape.strokeBorder(.white.opacity(0.4), lineWidth: 1))
+    .background(shape.fill(.white).shadow(color: Color(hex: 0x1b0480).opacity(0.3), radius: 34, y: 16))
   }
 }
 
@@ -148,21 +209,21 @@ struct Banner: View {
   let icon: CGImage
   var body: some View {
     ZStack(alignment: .topLeading) {
-      Wash()
-      Window().offset(x: 580, y: 58)
+      paper
+      ZStack { blue; Grain(opacity: 0.14) }.frame(width: size.width, height: 58).clipShape(Scallops()).offset(y: size.height - 58)
+      Window().offset(x: 566, y: 50)
       VStack(alignment: .leading, spacing: 0) {
         // The artwork has a transparent margin.
-        Image(decorative: icon, scale: 1).resizable().interpolation(.high).frame(width: 164, height: 164).padding(.leading, -16)
-          .shadow(color: Color(hex: 0x2a3a66).opacity(0.2), radius: 12, y: 7)
-        Text("OpenArc").font(.system(size: 92, weight: .bold)).tracking(-3.2)
-        Text("The Open Arc browser").font(.system(size: 34, weight: .medium)).tracking(-0.3).opacity(0.78).padding(.top, 4)
+        Image(decorative: icon, scale: 1).resizable().interpolation(.high).frame(width: 124, height: 124).padding(.leading, -12)
+          .shadow(color: ink.opacity(0.14), radius: 9, y: 5)
+        Text("OpenArc").font(.system(size: 104, weight: .black)).tracking(-3.6).foregroundStyle(blue).padding(.top, -2)
+        Text("The Open Arc browser").font(.system(size: 31, weight: .bold)).tracking(-0.7).foregroundStyle(ink).padding(.top, 2)
       }
-      .foregroundStyle(Color(hex: 0x111214))
-      .frame(height: size.height)
+      .frame(height: size.height - 58)
       .padding(.leading, 72)
     }
     .frame(width: size.width, height: size.height, alignment: .topLeading)
-    .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
+    .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
     .environment(\.colorScheme, .light)
   }
 }

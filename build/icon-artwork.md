@@ -10,4 +10,4 @@ The About page, settings and the welcome screen use the PNG through `AppIcon.tsx
 
 `swift scripts/make-dmg-background.swift` draws `build/dmg-background.tiff`, the arrow in the installer window. Its height and arrow must match the `dmg` section of `electron-builder.yml`.
 
-`swift scripts/make-banner.swift build/icon.png docs/banner.png` draws the README banner from the icon. It needs macOS 15 or later. Run it again after changing the icon.
+`swift scripts/make-banner.swift build/icon.png docs/banner.png` draws the README banner: the icon and slogan on warm white, one bold blue and a realistic window with made-up sites. Keep it original, without Arc’s logo or typeface. It needs macOS 15 or later. Run it again after changing the icon.
