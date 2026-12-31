@@ -76,6 +76,11 @@ mkdirSync(profile, { recursive: true, mode: 0o700 })
 // For disposable processes only. Never use a test key with a personal data directory.
 const flags = ['--oa-isolated-test', '--use-mock-keychain', `--user-data-dir=${profile}`, `--remote-debugging-port=${port}`, `--inspect-brk=${inspect}`, '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding']
 const loopbackOnly = process.env.OA_LOOPBACK_ONLY === '1'
+if (process.env.OA_TEST_CACHE_MIB) {
+  const size = process.env.OA_TEST_CACHE_MIB
+  if (!loopbackOnly || !['0', '512'].includes(size)) throw Error('Cache comparison requires the loopback fixture')
+  flags.push('--disk-cache-size=' + (Number(size) * 1024 * 1024))
+}
 if (loopbackOnly) {
   if (bundle || visible) throw Error('Loopback fixtures require a background development instance')
   flags.push('--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1', '--proxy-server=http://127.0.0.1:1', '--allow-loopback-in-peer-connection')

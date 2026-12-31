@@ -41,7 +41,7 @@ import {
   Volume2,
   type LucideIcon
 } from 'lucide-react'
-import type { ActionPayload } from '@shared/actions'
+import type { ActionPayload, ActionResult } from '@shared/actions'
 import type { ClearRange, Settings, SiteDataEntry, SitePermissionEntry } from '@shared/types'
 import { registrableDomain } from '@shared/domains'
 import { validDnsServer } from '@shared/networkPreferences'
@@ -381,6 +381,7 @@ export function PrivacyPage(props: PageProps): React.JSX.Element {
   const deviceMatch = !!query && ['on-device site data', 'delete cookies', 'clear on exit', 'data on quit'].some(term => term.includes(query))
   const protocolMatch = !!query && 'protocol handlers email mailto web links'.includes(query)
   const [first, second, third, rest] = sub.split('/')
+  if (first === 'storage' && info?.profileId) return <ProfileStorage name={profile?.name ?? info.profileName} go={go} />
   if (first === 'cookies') return <CookiesSubpage {...props} />
   if (first === 'security') return <SecuritySubpage {...props} />
   if (first === 'content') {
@@ -447,6 +448,7 @@ export function PrivacyPage(props: PageProps): React.JSX.Element {
           link="arrow"
           onClick={() => go('privacy/clear')}
         />
+        {info?.profileId && <Row icon={icon(Database)} label="Profile storage" sub="See disk usage and clear cached files without signing out" keywords="Free space, cache size, offline data, extensions" link="arrow" onClick={() => go('privacy/storage')} />}
         <Row icon={icon(Cookie)} label="Third-party cookies" sub={protection.summary} keywords="Cookies, Tracking, Do Not Track, DNT, Allow third-party cookies, Block third-party cookies" link="arrow" onClick={() => go('privacy/cookies')} />
         <Row
           icon={icon(ShieldCheck)}
@@ -487,6 +489,47 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return 'less than 1 MB'
   const mb = bytes / 1024 / 1024
   return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`
+}
+
+function ProfileStorage({ name, go }: { name: string; go: PageProps['go'] }): React.JSX.Element {
+  const [usage, setUsage] = useState<ActionResult<'browser.storageUsage'>>()
+  const [refresh, setRefresh] = useState(0)
+  const [confirm, setConfirm] = useState(false)
+  useEffect(() => {
+    let current = true
+    setUsage(undefined)
+    invoke('browser.storageUsage').catch(() => null).then(value => {
+      if (current) setUsage(value)
+    })
+    return () => { current = false }
+  }, [refresh])
+  const size = (bytes?: number | null): string => {
+    if (usage === undefined) return 'Calculating…'
+    if (bytes == null || bytes < 0) return 'Size unavailable'
+    return bytes === 0 ? '0 MB' : formatBytes(bytes)
+  }
+  return (
+    <Subpage section={SECTION} title="Profile storage" onBack={() => go('privacy', true)}
+      actions={<IconButton title="Refresh disk usage" disabled={usage === undefined} onClick={() => setRefresh(n => n + 1)}><RefreshCw size={18} /></IconButton>}>
+      <Note>Estimated sizes for “{name}”. Files shared between profiles can take up less space on disk.</Note>
+      <Row icon={icon(Image)} label="Cached images and files" sub="Copies of website resources that speed up repeat visits">
+        {size(usage?.cache)}
+        <Button disabled={usage === undefined || usage?.cache === 0} onClick={() => setConfirm(true)}>Clear cache</Button>
+      </Row>
+      <Row icon={icon(Database)} label="Website storage" sub="Includes local databases and offline content">{size(usage?.sites)}</Row>
+      <Row icon={icon(CodeXml)} label="Code cache" sub="Compiled scripts that help pages start faster">{size(usage?.code)}</Row>
+      <Row icon={icon(Box)} label="Extensions" sub="Installed extension files in this profile">{size(usage?.extensions)}</Row>
+      {confirm && (
+        <DeleteDialog title="Clear cached images and files?" action="Clear cache" onClose={() => setConfirm(false)}
+          onDelete={async () => {
+            await invoke('browser.clearData', { range: 'all', history: false, cookies: false, cache: true })
+            setRefresh(n => n + 1)
+          }}>
+          Some pages may load more slowly next time. “{name}” keeps its cookies, history, website storage and code cache.
+        </DeleteDialog>
+      )}
+    </Subpage>
+  )
 }
 
 function ClearDataDialog({ profileName, incognito, onClose }: { profileName: string; incognito: boolean; onClose: () => void }): React.JSX.Element {

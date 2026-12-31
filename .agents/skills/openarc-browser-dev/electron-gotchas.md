@@ -432,6 +432,9 @@ Missing pieces must be rebuilt or explained, never faked with dead toggles:
 
 ## Bundle size and default extensions
 
+- **Disk usage.** Chromium sizes each persistent HTTP cache separately. The HTTP cache switch leaves generated code and website storage alone. Keep cache-only deletion on `Session.clearCache()`. Service worker Cache Storage can hold offline documents. Measure these separately in [Profile disk usage](testing.md#profile-disk-usage).
+- **APFS clones.** Node 22 returned `ENOSYS` for forced cloning on macOS. The native helper compares matching files of at least 32 KiB in loaded, managed copies of the same extension version on a background queue. Only replace an unchanged target with a byte-identical clone. Never hard-link files or include unpacked extensions or profile storage.
+
 - **Where the size goes:** the app is about 247 MB, and the arm64 DMG about 111 MB.
   - The Chromium framework binary alone is 194 MB and can't shrink.
   - `electronLanguages: [en]` removed about 50 MB of Chromium locales.

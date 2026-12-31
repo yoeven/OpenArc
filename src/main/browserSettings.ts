@@ -1,5 +1,9 @@
 import { app, nativeTheme, session, shell, webContents, type Session, type WebContents } from 'electron'
 import { execFile } from 'node:child_process'
+import { lstat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import type { ActionResult } from '@shared/actions'
 import type { SystemAccessTarget, BrowserInfo, ClearRange, CookieSettingsChange, CookieSettingsInfo, ProxySettings, Settings, SiteDataEntry, SitePermissionEntry, TabMemoryEntry } from '@shared/types'
 import { hostOf, shownUrl } from '@shared/urls'
 import { cookieDomain, registrableDomain } from '@shared/domains'
@@ -590,6 +594,50 @@ export async function clearBrowsingData(
 
 const cookieHost = (c: Electron.Cookie): string => (c.domain ?? '').replace(/^\./, '')
 const cookieSite = (c: Electron.Cookie): string => registrableDomain(`https://${cookieHost(c)}`)
+
+// Keep large directory walks off the main thread. du does not follow nested symlinks.
+async function folderBytes(root: string, names: string[]): Promise<number | null> {
+  try {
+    const paths: string[] = []
+    for (const name of names) {
+      try {
+        if (!(await lstat(join(root, name))).isDirectory()) return null
+        paths.push(name)
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+      }
+    }
+    if (!paths.length) return 0
+    const { stdout } = await promisify(execFile)('/usr/bin/du', ['-sk', ...paths], { cwd: root, timeout: 15000 })
+    const kb = stdout.trim().split('\n').reduce((total, row) => total + parseInt(row, 10), 0)
+    return Number.isFinite(kb) ? kb * 1024 : null
+  } catch {
+    return null
+  }
+}
+
+type StorageUsage = ActionResult<'browser.storageUsage'>
+const scans = new WeakMap<Session, Promise<StorageUsage>>()
+
+export async function storageUsage(ses: Session): Promise<StorageUsage> {
+  const id = profileIdForSession(ses)
+  const root = ses.storagePath
+  if (!id || !root || !/^[a-z0-9_-]+$/i.test(id)) return null
+  const running = scans.get(ses)
+  if (running) return running
+  const scan = Promise.all([
+    ses.getCacheSize().catch(() => null),
+    folderBytes(root, ['Code Cache']),
+    folderBytes(root, ['IndexedDB', 'Service Worker', 'Local Storage', 'Session Storage', 'File System', 'WebStorage', 'databases']),
+    folderBytes(join(app.getPath('userData'), 'Profiles', id), ['Extensions'])
+  ]).then(([cache, code, sites, extensions]) => ({ cache, code, sites, extensions }))
+  scans.set(ses, scan)
+  try {
+    return await scan
+  } finally {
+    scans.delete(ses)
+  }
+}
 
 export async function listSites(ses: Session): Promise<SiteDataEntry[]> {
   const counts = new Map<string, number>()

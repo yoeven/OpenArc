@@ -23,6 +23,7 @@ interface NativeWindows {
   isAppRunning?(bundleId: string): boolean
   quitApp?(bundleId: string): boolean
   downloadQuarantine?(path: string, install: boolean, done: (marked: boolean) => void): boolean
+  shareExtensionResources?(source: string, target: string): boolean
   showPrompt?(id: number, title: string, message: string, initial: string, done: (value: string | null) => void): boolean
   showPasswordEditor?(id: number, title: string, message: string, username: string, password: string, button: string, done: (username: string | null, password?: string) => void): boolean
   showLogin?(id: number, title: string, message: string, done: (username: string | null, password?: string) => void): boolean

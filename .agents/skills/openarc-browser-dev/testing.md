@@ -749,6 +749,14 @@ For a cold launch, use the packaged instance command above with an HTTPS URL bef
 
 Run `webrtc-document` and `webrtc-fallback` separately with the guarded runner. They use real peer connections over loopback with synthetic media and simulated conferencing controls. A successful call between local peers does not verify a live provider, real devices or system audio.
 
+## Profile disk usage
+
+Measure the application separately from Application Support. For a fresh baseline use the guarded packaged setup journey with import skipped. Separate HTTP cache, generated code, site databases, offline stores and extension packages. Keep temporary test results outside those totals. Use `--clean-passed` to discard successful disposable profiles and retain their screenshots and logs.
+
+Run `profile-storage` on APFS for the two-profile Settings flow, cache-only cleanup, offline data and extension file sharing. Check the screenshot, independent inodes and matching APFS clone IDs. Directory sizes count shared blocks in both profiles. Use `site-storage` for Incognito and `extension-updates` for the store update flow.
+
+For cache policy changes run `node "$S/cache-pressure.mjs"` separately with a development build and several GB free. The loopback fixture compares automatic sizing and 512 MiB, alternating five warm restarts per arm after a 640 MiB fill. Check older feed items as well as revisits to ordinary, script-heavy and image-heavy pages. The script reports the decision separately from fixture errors. The thresholds allow a 5% increase in median first contentful paint and median shell startup, 10% in p95 paint and 10% in response bytes served across revisits. These synthetic results cannot establish live site performance.
+
 ## State and download checks
 
 For Restore Data, run `session-recovery`, `bar-actions` and `private-dock`. Keep an unrelated tab selected. Delete a folder containing a split, cancel once and restore it. Verify cold tabs, unchanged selection, preserved pane order and a single restore. Delete a Space, restore it, then invalidate a pending choice by clearing history. Check the private Actions order and cancel the switch to a regular window before any recovery list appears. The browser fixtures intercept native menus and confirmations. The restart fixture reads synthetic session files and covers profile deletion, time limits, imported IDs, stale confirmations and export exclusions.

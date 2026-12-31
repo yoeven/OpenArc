@@ -6,6 +6,8 @@ The [local installation and upgrade checks](BROWSER_JOURNEYS.md#local-upgrade-01
 
 ### Unreleased browser changes
 
+[Profile storage checks](BROWSER_JOURNEYS.md#verification-log) cover per-profile disk estimates, cache-only clearing and APFS sharing of identical extension files in the development build. The 512 MiB trial exceeded the repeat-download threshold. Production cache sizing is unchanged.
+
 The [release review](BROWSER_JOURNEYS.md#release-review-018) covers the whole browser, its fixes, a full run and a comparison of the previous and current builds. The [release files](BROWSER_JOURNEYS.md#release-review-018) come from `a009722`. An earlier candidate with the previous icon passed on fresh Apple Silicon and Intel runners. The runners also showed the macOS warnings from [BETA.md](BETA.md) as far as the password request. Before publishing, have one person finish that first open on another Mac.
 
 The [29 December browser review](BROWSER_JOURNEYS.md#browser-review) covers 264 fixtures across the source build and targeted follow-ups. Separate isolated windows passed native HTML and video fullscreen transitions. These changes have not been packaged for distribution.

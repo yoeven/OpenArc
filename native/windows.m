@@ -19,6 +19,9 @@
 #import <UserNotifications/UserNotifications.h>
 #include <dlfcn.h>
 #include <node_api.h>
+#include <sys/acl.h>
+#include <sys/attr.h>
+#include <sys/clonefile.h>
 #include <sys/stat.h>
 #include <sys/xattr.h>
 
@@ -1309,6 +1312,108 @@ static napi_value QuitApp(napi_env env, napi_callback_info info) {
   return Bool(env, requested);
 }
 
+// Node's forced clone flag returns ENOSYS on macOS. Compare the clone itself before
+// replacing a file, so a concurrent change to the source can never cross profiles.
+static uint64_t CloneID(int fd) {
+  struct attrlist attrs = { .bitmapcount = ATTR_BIT_MAP_COUNT, .forkattr = ATTR_CMNEXT_CLONEID };
+  struct __attribute__((packed)) { uint32_t length; uint64_t id; } result;
+  if (fgetattrlist(fd, &attrs, &result, sizeof(result), FSOPT_ATTR_CMN_EXTENDED) || result.length != sizeof(result)) return 0;
+  return result.id;
+}
+
+static BOOL SameContents(int a, int b, off_t length) {
+  char left[32768], right[32768];
+  for (off_t offset = 0; offset < length; offset += sizeof(left)) {
+    ssize_t n = MIN(length - offset, (off_t)sizeof(left));
+    if (pread(a, left, n, offset) != n || pread(b, right, n, offset) != n || memcmp(left, right, n)) return NO;
+  }
+  return YES;
+}
+
+static BOOL SameAttributes(int a, int b) {
+  const char attr[] = "com.apple.provenance";
+  char left[128], right[128];
+  ssize_t n = flistxattr(a, left, sizeof(left), 0);
+  if (n < 0 || flistxattr(b, right, sizeof(right), 0) != n) return NO;
+  if (!n) return YES;
+  if (n != sizeof(attr) || memcmp(left, attr, n) || memcmp(right, attr, n)) return NO;
+  n = fgetxattr(a, attr, left, sizeof(left), 0, 0);
+  return n >= 0 && fgetxattr(b, attr, right, sizeof(right), 0, 0) == n && !memcmp(left, right, n);
+}
+
+static void ShareResource(int source, int parent, const char *name, int target) {
+  struct stat a, b, check;
+  if (fstat(source, &a) || fstat(target, &b) || !S_ISREG(a.st_mode) || !S_ISREG(b.st_mode) ||
+      a.st_dev != b.st_dev || a.st_size != b.st_size || b.st_size < 32768 || a.st_mode != b.st_mode ||
+      a.st_uid != getuid() || b.st_uid != getuid() || a.st_gid != b.st_gid || a.st_nlink != 1 || b.st_nlink != 1 ||
+      a.st_flags || b.st_flags) return;
+  uint64_t existing = CloneID(target);
+  if (!existing || existing == CloneID(source)) return;
+  acl_t acl = acl_get_fd_np(target, ACL_TYPE_EXTENDED);
+  if (acl) {
+    acl_free(acl);
+    return;
+  }
+  if (errno != ENOENT || !SameAttributes(source, target) || !SameContents(source, target, b.st_size)) return;
+  NSString *temp = [@".openarc-" stringByAppendingString:NSUUID.UUID.UUIDString];
+  const char *path = temp.fileSystemRepresentation;
+  if (fclonefileat(source, parent, path, 0)) return;
+  int copy = openat(parent, path, O_RDONLY | O_NOFOLLOW);
+  if (copy >= 0) {
+    struct timespec times[] = { b.st_atimespec, b.st_mtimespec };
+    if (!fstat(copy, &check) && check.st_size == b.st_size && check.st_mode == b.st_mode &&
+        check.st_gid == b.st_gid && SameAttributes(copy, target) && SameContents(copy, target, b.st_size) &&
+        !futimens(copy, times) && !fstatat(parent, name, &check, AT_SYMLINK_NOFOLLOW) &&
+        check.st_ino == b.st_ino && check.st_size == b.st_size && check.st_ctime == b.st_ctime && check.st_ctimespec.tv_nsec == b.st_ctimespec.tv_nsec) {
+      renameat(parent, path, parent, name);
+    }
+    close(copy);
+  }
+  unlinkat(parent, path, 0);
+}
+
+static napi_value ShareExtensionResources(napi_env env, napi_callback_info info) {
+  napi_value argv[2];
+  if (!Args(env, info, 2, argv)) return Bool(env, false);
+  NSString *source = PromptText(env, argv[0]), *target = PromptText(env, argv[1]);
+  if (!source.isAbsolutePath || !target.isAbsolutePath || [source isEqualToString:target]) return Bool(env, false);
+  static dispatch_queue_t queue;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    queue = dispatch_queue_create("com.openarc.browser.extension-storage", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0));
+  });
+  dispatch_async(queue, ^{
+    @autoreleasepool {
+      int flags = O_RDONLY | O_NOFOLLOW_ANY | O_CLOEXEC | O_NONBLOCK;
+      int from = open(source.fileSystemRepresentation, flags | O_DIRECTORY);
+      int to = open(target.fileSystemRepresentation, flags | O_DIRECTORY);
+      if (from >= 0 && to >= 0) {
+        NSDirectoryEnumerator *files = [NSFileManager.defaultManager enumeratorAtPath:target];
+        for (NSString *relative in files) {
+          if ([relative.lastPathComponent hasPrefix:@"."] || [relative.lastPathComponent isEqualToString:@"_metadata"]) {
+            [files skipDescendants];
+            continue;
+          }
+          if (files.fileAttributes.fileSize < 32768 || ![files.fileAttributes.fileType isEqual:NSFileTypeRegular]) continue;
+          NSString *directory = relative.stringByDeletingLastPathComponent;
+          int parent = openat(to, directory.length ? directory.fileSystemRepresentation : ".", flags | O_DIRECTORY);
+          if (parent < 0) continue;
+          NSString *name = relative.lastPathComponent;
+          int a = openat(from, relative.fileSystemRepresentation, flags);
+          int b = openat(parent, name.fileSystemRepresentation, flags);
+          if (a >= 0 && b >= 0) ShareResource(a, parent, name.fileSystemRepresentation, b);
+          if (a >= 0) close(a);
+          if (b >= 0) close(b);
+          close(parent);
+        }
+      }
+      if (from >= 0) close(from);
+      if (to >= 0) close(to);
+    }
+  });
+  return Bool(env, true);
+}
+
 static napi_value Init(napi_env env, napi_value exports) {
   napi_property_descriptor props[] = {
     { "authenticateOwner", NULL, AuthenticateOwner, NULL, NULL, NULL, napi_default, NULL },
@@ -1323,6 +1428,7 @@ static napi_value Init(napi_env env, napi_value exports) {
     { "showClientCertificate", NULL, ShowClientCertificate, NULL, NULL, NULL, napi_default, NULL },
     { "cancelPrompt", NULL, CancelPrompt, NULL, NULL, NULL, napi_default, NULL },
     { "downloadQuarantine", NULL, DownloadQuarantine, NULL, NULL, NULL, napi_default, NULL },
+    { "shareExtensionResources", NULL, ShareExtensionResources, NULL, NULL, NULL, napi_default, NULL },
     { "registerAutomation", NULL, RegisterAutomation, NULL, NULL, NULL, napi_default, NULL },
     { "setScriptWindow", NULL, SetScriptWindow, NULL, NULL, NULL, napi_default, NULL },
     { "requestDefaultBrowser", NULL, RequestDefaultBrowser, NULL, NULL, NULL, napi_default, NULL },

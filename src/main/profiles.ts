@@ -1,5 +1,6 @@
 import { app, net, session, shell, webContents, type BaseWindow, type Certificate, type Session, type WebContents } from 'electron'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ElectronChromeExtensions, setSessionPartitionResolver } from 'electron-chrome-extensions'
@@ -1696,6 +1697,26 @@ function extensionsDir(profileId: string): string {
   return join(app.getPath('userData'), 'Profiles', profileId, 'Extensions')
 }
 
+// Only compare loaded Web Store packages. Never share extension storage, grants or unpacked directories.
+async function shareExtensionFiles(profileId: string, extension: Electron.Extension): Promise<void> {
+  const { id, version } = extension
+  if (process.platform !== 'darwin' || !/^[a-p]{32}$/.test(id) || !/^\d+(\.\d+){0,3}$/.test(version)) return
+  const folder = version + '_0'
+  if (extension.path !== join(extensionsDir(profileId), id, folder) || sessions.size < 2) return
+  const root = await realpath(app.getPath('userData'))
+  const loaded = (key: string): boolean => {
+    const ses = sessions.get(key)
+    if (!ses || !/^(default|[a-f0-9]{12})$/.test(key)) return false
+    const item = ses.extensions.getExtension(id)
+    return item?.version === version && item.path === join(extensionsDir(key), id, folder) && !!extensionManagers.get(ses)?.managed(item)
+  }
+  if (!loaded(profileId)) return
+  const source = [...sessions.keys()].find(key => key !== profileId && loaded(key))
+  if (!source) return
+  const path = (key: string) => join(root, 'Profiles', key, 'Extensions', id, folder)
+  nativeWindows()?.shareExtensionResources?.(path(source), path(profileId))
+}
+
 export function extensionsFor(ses: Session): ElectronChromeExtensions | undefined {
   return extensionsBySession.get(ses)
 }
@@ -1779,6 +1800,7 @@ function setupExtensions(profileId: string, ses: Session): () => void {
         return retiredExtensionLoad()
       }
       confirmPrepared(extension, extensionsDir(profileId), app.getLocale())
+      void shareExtensionFiles(profileId, extension).catch(() => {})
       return extension
     } finally {
       release()

@@ -170,7 +170,7 @@ export class ExtensionManager {
     this.known.get(id) ?? { id, dynamicId: '', name: id, version: '', manifest: {}, url: `chrome-extension://${id}/`, path: this.unpacked.get(id) ?? '' }
   )
 
-  private managed(extension: Extension): boolean {
+  managed(extension: Extension): boolean {
     return !!extension.path && !this.unpacked.has(extension.id) && dirname(resolve(extension.path)) === join(this.root, extension.id)
   }
 

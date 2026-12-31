@@ -29,6 +29,7 @@ import {
   applyBrowserSettings,
   applyNetworkSettings,
   browserInfo,
+  storageUsage,
   cookieSettings,
   clearBrowsingData,
   deleteSite,
@@ -1734,6 +1735,7 @@ const handlers: Handlers = {
   },
   'browser.clearData': (p, ctx) => clearBrowsingData(ctx.sender, p),
   'browser.cacheSize': (_p, ctx) => ctx.sender.session.getCacheSize(),
+  'browser.storageUsage': (_p, ctx) => storageUsage(ctx.sender.session),
   'browser.openSystem': ({ target }) => openSystem(target),
   'browser.sites': (_p, ctx) => listSites(ctx.sender.session),
   'browser.webProtocols': (change, ctx) => {

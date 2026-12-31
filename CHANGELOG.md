@@ -1,5 +1,10 @@
 # OpenArc release notes
 
+## 1.0.1
+
+- **See what uses disk space.** Go to **Settings → Profiles → Privacy and Security → Profile storage** to see how much space websites, caches and extensions use. Clear cached images and files for one profile while keeping your sign-ins and offline data.
+- **Save space across profiles.** On APFS, OpenArc can share identical large files when several profiles use the same version of a Web Store extension. Each profile keeps its own settings, updates and extension data.
+
 ## 1.0.0
 
 - **OpenArc updates itself.** It downloads a new version in the background and checks its signature. **New OpenArc Version Available** then appears at the bottom of the sidebar. Click it to restart, or it installs when you quit. Turn this off in **Settings → General**. Coming from an earlier version, install 1.0.0 once by hand.

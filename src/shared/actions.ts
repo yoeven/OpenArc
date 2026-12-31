@@ -320,6 +320,7 @@ export interface ActionMap {
   ]
   /** Bytes in the calling page's HTTP cache. */
   'browser.cacheSize': [void, number]
+  'browser.storageUsage': [void, { cache: number | null; code: number | null; sites: number | null; extensions: number | null } | null]
   /** Opens a macOS settings pane or app. */
   'browser.openSystem': [{ target: 'proxy' | 'accessibility' | 'passwords' | 'certificates' | 'localNetwork' | 'bluetooth' | 'clipboard' | 'files' | 'screen' | SystemAccessTarget }, void]
   'browser.sites': [void, SiteDataEntry[]]

@@ -280,6 +280,7 @@ module.exports = async (req) => {
     const privateSettings = await open(settings, privateShell)
     checks.privateIsolation = !privatePage.wc.session.isPersistent() && await privatePage.run(local) === null
     checks.privateSettings = (await invoke(privateSettings.wc, 'browser.info')).profileId === null
+    checks.privateDiskUsageHidden = (await invoke(privateSettings.wc, 'browser.storageUsage')) === null
     checks.closedPrivateIsolation = !(await listed(privateSettings.wc, 'localhost'))
     const privateClosed = await open(neighbor + '/closed', privateShell)
     await write(privateClosed, 'private only')
