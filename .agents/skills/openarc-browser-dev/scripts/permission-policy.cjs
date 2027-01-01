@@ -50,6 +50,7 @@ const mocks = {
   electron: { app: { getApplicationNameForProtocol: () => 'Test Mail' }, webContents: { getAllWebContents: () => [wc] } },
   'node:fs': { writeFileSync() {}, renameSync() {}, rmSync() {} },
   './devices': { setupDeviceChoosers() {} },
+  './certificateExceptions': { forgetCertificateExceptions() {} },
   './tabs': { tabs: { tabForWebContents: () => ({ id: 'tab' }), allWebContents: () => [wc] } },
   './windows': { windows: { pageOwner: () => null, forTab: () => win, all: () => [] } },
   './store': { uid: () => String(++next) },

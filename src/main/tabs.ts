@@ -15,7 +15,7 @@ import { profileHistory } from './history'
 import { preloadPath } from './paths'
 import { installingWidevine } from './widevine'
 import { mark } from './perf'
-import { applySiteSound, canDeliverNotifications, canSaveDocument, clearSignInRejection, contentOwner, extensionContentSetting, extensionsFor, extensionsLoadingFor, getSitePermissions, hasActiveDownload, incognitoSession, leavePrivateGroup, privatePageSession, permitExternalLaunch, webProtocolsFor, profileIdForSession, profileSession, recordDroppedFiles, syncExtensionTab, releaseBrowserSession } from './profiles'
+import { applySiteSound, canDeliverNotifications, canRetryDocument, canSaveDocument, clearSignInRejection, contentOwner, extensionContentSetting, extensionsFor, extensionsLoadingFor, getSitePermissions, hasActiveDownload, incognitoSession, leavePrivateGroup, privatePageSession, permitExternalLaunch, webProtocolsFor, profileIdForSession, profileSession, recordDroppedFiles, syncExtensionTab, releaseBrowserSession } from './profiles'
 import { pageFontPreferences } from './browserSettings'
 import { checkingStorage, closeAfterStorageCheck, discardPrivateStorage, inspectFrameStorage, inspectStorage, noteLocalStorage } from './siteData'
 import { watchShortcuts } from './shortcuts'
@@ -24,6 +24,9 @@ import { PAGE_WAIT_MS, registerExternalPopup } from './externalAppPopup'
 import { favoriteSpaceId, newTab, store, uid } from './store'
 import { MAX_RECENT_TABS } from './tabHistory'
 import { clearErrorPage, handleErrorPageMessage, showErrorPage, showHttpErrorPage } from './errorPages'
+import { openWifiSignIn, WIFI_CHECK_URL } from './httpsFirst'
+import { showSiteCertificate } from './siteControls'
+import { hasCertificateException } from './certificateExceptions'
 import { showContextMenu } from './contextMenu'
 import { copyText, highlightLink, markdownLink, pageLink } from './linkCopy'
 import { controlPlayback, preparePrivateArtwork, readPlayback, type MediaTarget } from './mediaPlayback'
@@ -785,7 +788,7 @@ class TabManager {
       this.committed(tabId)
       if (tab && tab.url !== url) this.lastCrash.delete(tab)
       const recovering = !!tab?.failure
-      this.patch(tabId, { url, uncommitted: undefined, crashed: false, failure: undefined, devErrors: undefined, certError: false, favicon: sameOrigin(tab?.url, url) ? tab?.favicon ?? null : null }, true)
+      this.patch(tabId, { url, uncommitted: undefined, crashed: false, failure: undefined, devErrors: undefined, certError: hasCertificateException(wc.session, url), favicon: sameOrigin(tab?.url, url) ? tab?.favicon ?? null : null }, true)
       if (recovering) this.recoveryWindow(tabId)?.restorePageView(tabId)
       // Navigation events give a view-source: page's inner URL; Chrome shows and names the tab by the full one.
       if (wc.getURL().startsWith('view-source:')) this.patch(tabId, { url: wc.getURL(), title: wc.getURL() }, true)
@@ -850,7 +853,7 @@ class TabManager {
       if (owner?.isShowing(tabId) && view.getVisible()) owner.onPaneFocused(tabId)
     })
     onCurrent('did-fail-load', (_e, code, description, url, isMainFrame) => {
-      if (!isMainFrame || wc.isCrashed() || !showErrorPage(wc, code, description, url)) return
+      if (!isMainFrame || wc.isCrashed() || !showErrorPage(wc, code, description, url, canRetryDocument(wc, url))) return
       revealPeekChild()
       leavePdf()
       clearDocumentActivity()
@@ -872,7 +875,19 @@ class TabManager {
         handleErrorPageMessage(wc, event.message, {
           reload: () => this.reload(tabId),
           back: () => this.canGoBack(tabId) ? this.back(tabId) : this.requestClose(tabId),
-          learnMore: (url) => windows.forTab(tabId)?.newTab({ url, afterTabId: tabId })
+          learnMore: (url) => windows.forTab(tabId)?.newTab({ url, afterTabId: tabId }),
+          viewCertificate: () => {
+            const win = windows.forTab(tabId)
+            if (win && (win.focusedTabId() === tabId || win.state.peekTabId === tabId)) showSiteCertificate(win, tabId)
+          },
+          wifiSignIn: () => {
+            const win = windows.forTab(tabId)
+            if (!win || win.focusedTabId() !== tabId && win.state.peekTabId !== tabId) return
+            const id = win.newTab({ afterTabId: tabId, linkSource: tabId })
+            if (!id) return
+            const page = this.ensureView(id, undefined, win.win).webContents
+            this.navigateWhenReady(id, page, () => openWifiSignIn(page), WIFI_CHECK_URL)
+          }
         })
       )
         return

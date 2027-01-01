@@ -18,6 +18,7 @@ function fixture(storagePath = null) {
   const cleared = []
   const legacy = []
   const paths = []
+  const warnings = []
   const ses = {
     storagePath,
     cookies: { on() {}, async flushStore() {}, async get() { return [] } },
@@ -40,6 +41,7 @@ function fixture(storagePath = null) {
       },
       originsVisited: since => [...visits].filter(([, at]) => at >= since).map(([origin]) => origin)
     }) },
+    '../certificateExceptions': { forgetCertificateExceptions(session) { assert.equal(session, ses); warnings.push('back') } },
     '../webNotifications': { clearWebNotifications(session) { assert.equal(session, ses) } },
     '../siteData': { forgetLocalStorage(session, matches) {
       assert.equal(session, ses)
@@ -54,7 +56,7 @@ function fixture(storagePath = null) {
     handle(name, fn) { handlers[name] = fn }
   }, {})
   const remove = (options, types) => handlers['browsingData.remove']({}, options, types)
-  return { visits, local, cleared, legacy, paths, ses, remove }
+  return { warnings, visits, local, cleared, legacy, paths, ses, remove }
 }
 
 async function verify() {
@@ -64,6 +66,8 @@ async function verify() {
   assert.deepEqual(combined.cleared, [{ dataTypes: ['localStorage', 'indexedDB'], origins: [closed, live] }])
   assert.deepEqual(combined.legacy, [closed, live].map(origin => ({ origin, storages: ['cachestorage'] })))
   assert.deepEqual([...combined.local], [old, foreign])
+  // History names the sites with a certificate exception.
+  assert.deepEqual(combined.warnings, ['back'])
 
   const cacheOnly = fixture()
   await cacheOnly.remove({ since }, { history: true, cacheStorage: true })
@@ -74,6 +78,7 @@ async function verify() {
   const excluded = fixture()
   await excluded.remove({ since, excludeOrigins: [closed] }, { localStorage: true })
   assert.deepEqual([...excluded.local], [closed, old, foreign])
+  assert.deepEqual(excluded.warnings, [])
   const scoped = fixture()
   await scoped.remove({ since, origins: [closed + '/path'] }, { localStorage: true })
   assert.deepEqual([...scoped.local], [live, old, foreign])

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { app, type Certificate, type WebContents } from 'electron'
 import { takeThreatWarning } from './threatNavigation'
 import { takeHttpFallback } from './httpsFirst'
+import { acceptedCertificate, allowCertificate, certificateAllowed, isOverridable, usesHsts } from './certificateExceptions'
 
 /**
  * Chrome's interstitial and network error pages, which Electron leaves out (it shows a blank page instead).
@@ -9,17 +10,21 @@ import { takeHttpFallback } from './httpsFirst'
  * retries it. Buttons report back through console messages tagged with a per-document token.
  */
 
-const lastCertificate = new WeakMap<WebContents, { url: string; certificate: Certificate }>()
-const errors = new WeakMap<WebContents, { token: string; url: string; certificate?: Certificate; proceed?: () => void }>()
+/** `fatal`: Chrome offers no way past it. Neither flag is set when HSTS couldn't be checked. */
+interface CertificateFailure { url: string; certificate: Certificate; fatal: boolean; overridable: boolean }
+const lastCertificate = new WeakMap<WebContents, CertificateFailure>()
+const errors = new WeakMap<WebContents, { token: string; url: string; failed?: boolean; privacy?: { certificate?: Certificate; canRetry: boolean }; proceed?: () => void }>()
 
 export function clearErrorPage(wc: WebContents): void {
   errors.delete(wc)
   lastCertificate.delete(wc)
 }
 
-export function certificateForFailure(wc: WebContents): Certificate | undefined {
+/** The invalid certificate behind the warning, or the one the user accepted for the page. */
+export function invalidCertificateFor(wc: WebContents): Certificate | undefined {
+  const url = wc.getURL()
   const error = errors.get(wc)
-  return error?.url === wc.getURL() ? error.certificate : undefined
+  return error?.failed && error.url === url ? error.privacy?.certificate : acceptedCertificate(wc.session, url)
 }
 
 export function isCertError(code: number): boolean {
@@ -27,9 +32,21 @@ export function isCertError(code: number): boolean {
 }
 
 export function setupCertificateErrors(): void {
-  // Keep Chromium's default rejection. Accepting even once can reuse the connection in another tab.
-  app.on('certificate-error', (_event, wc, url, _error, certificate, _callback, isMainFrame) => {
-    if (wc && isMainFrame) lastCertificate.set(wc, { url, certificate })
+  app.on('certificate-error', (event, wc, url, error, certificate, callback, isMainFrame) => {
+    if (!wc || wc.isDestroyed()) return
+    const ses = wc.session
+    const code = error.replace(/^net::/, '')
+    if (certificateAllowed(ses, url, certificate, code)) {
+      event.preventDefault()
+      return callback(true)
+    }
+    if (!isMainFrame) return
+    if (!isOverridable(code)) return void lastCertificate.set(wc, { url, certificate, fatal: true, overridable: false })
+    event.preventDefault()
+    void usesHsts(ses, url).then((hsts) => {
+      if (!wc.isDestroyed()) lastCertificate.set(wc, { url, certificate, fatal: hsts === true, overridable: hsts === false })
+      callback(false)
+    })
   })
 }
 
@@ -110,7 +127,7 @@ function certExplanation(code: string, host: string, certificate?: Certificate):
     return `This server could not prove that it is ${h}; its security certificate ${when}. ${tail} Your computer’s clock is currently set to ${escape(new Date().toLocaleDateString())}. Does that look right? If not, correct your system’s clock and then refresh this page.`
   }
   if (code === 'ERR_CERT_AUTHORITY_INVALID') {
-    return `This server could not prove that it is ${h}; its security certificate is not trusted by your computer’s operating system. ${tail}`
+    return `This server could not prove that it is ${h} because it is using a security certificate that is not trusted by Chromium or your system configuration for web traffic encryption. This may be caused by a misconfiguration, or an attacker intercepting your connection.`
   }
   return `This server could not prove that it is ${h}. ${tail}`
 }
@@ -154,29 +171,95 @@ function controls(token: string): string {
   })`
 }
 
-function page(token: string, title: string, body: string): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${escape(title)}</title><style>${STYLE}</style></head><body><div class="wrap">${body}</div>
+function page(token: string, title: string, body: string, style = ''): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${escape(title)}</title><style>${STYLE}${style}</style></head><body><div class="wrap">${body}</div>
 <script>
   ${controls(token)}
   if (document.querySelector('[data-action="reload"]')) addEventListener('online', () => send('reload'))
 </script></body></html>`
 }
 
-function certPage(token: string, host: string, code: string, certificate?: Certificate): string {
+const CERT_STYLE = `
+  :root { --text: light-dark(#5f6368, #9aa0a6); --title: light-dark(#202124, #9aa0a6); --link: light-dark(#585858, #8ab4f8); --outline: light-dark(#9aa0a6, #5f6368); }
+  .wrap { padding: 0 0 50px; }
+  .icon { display: block; }
+  strong { color: inherit; font-weight: bold; }
+  .buttons { margin-top: 51px; align-items: start; }
+  .buttons button { padding: 8px 16px; font-size: .875em; font-weight: 400; }
+  .primary { border: none; }
+  .primary:active { background: light-dark(#1967d2, #81a2d0); }
+  .secondary { color: light-dark(#5f6368, #8ab4f8); }
+  .secondary:hover { background: light-dark(#f8f9fa, #303339); border-color: #80868b; }
+  .secondary:active { box-shadow: 0 1px 4px #3c404344; }
+  .code { display: block; margin: 0; line-height: 24px; }
+  summary { cursor: pointer; }
+  .diagnostics { font-size: .8em; line-height: 1.2; }
+  .diagnostics p { margin: 1em 0 0; }
+  pre { white-space: pre-wrap; font-size: 1.2em; }
+  .explanation { margin: 15px 0 20px; }
+  .proceed { margin: 0 0 20px; }
+  .recovery { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+  .proceed .link, .recovery .link { font-size: .875em; color: light-dark(#5f6368, #8ab4f8); }
+  @media (max-width: 700px) { .wrap { padding-inline: 10%; } }
+  @media (max-height: 560px) { .wrap { margin-top: 10vh; } }
+  @media (max-width: 420px) {
+    .wrap { padding-inline: 5%; }
+    .buttons { margin-top: 30px; flex-direction: column-reverse; gap: 20px; }
+    .buttons button { width: 100%; font-size: .825em; font-weight: 500; }
+    .buttons .primary { padding-block: 16px; }
+    .details { margin-top: 20px; }
+  }
+`
+
+function certDetails(code: string, certificate?: Certificate): string {
+  const label = `NET::${escape(code)}`
+  if (!certificate) return `<div class="code">${label}</div>`
+  const chain = new Set<string>()
+  for (let cert = certificate; cert?.data && !chain.has(cert.data); cert = cert.issuerCert) chain.add(cert.data)
+  return `<details><summary class="code">${label}</summary>
+    <div class="diagnostics">
+      <p><strong>Subject:</strong> ${escape(certificate.subjectName)}</p>
+      <p><strong>Issuer:</strong> ${escape(certificate.issuerName)}</p>
+      <p><strong>Expires on:</strong> ${escape(new Date(certificate.validExpiry * 1000).toLocaleDateString())}</p>
+      <p><strong>Current date:</strong> ${escape(new Date().toLocaleDateString())}</p>
+      <p><strong>PEM encoded chain:</strong></p><pre>${escape([...chain].join('\n'))}</pre>
+    </div></details>`
+}
+
+/** Chromium's text for an error without a Proceed link. */
+function fatalExplanation(code: string, host: string): string {
+  const h = escape(host)
+  const reason = code === 'ERR_CERT_REVOKED' ? 'its certificate has been revoked' : code.startsWith('ERR_CERT_') && !isOverridable(code) ? 'the website sent scrambled credentials that OpenArc cannot process' : 'the website uses HSTS'
+  return `<p class="explanation">${h} normally uses encryption to protect your information. When OpenArc tried to connect to ${h} this time, the website sent back unusual and incorrect credentials. This may happen when an attacker is trying to pretend to be ${h}, or a Wi-Fi sign-in screen has interrupted the connection. Your information is still secure because OpenArc stopped the connection before any data was exchanged.</p>
+      <p>You cannot visit ${h} right now because ${reason}. Network errors and attacks are usually temporary, so this page will probably work later.</p>`
+}
+
+function certPage(token: string, host: string, code: string, canRetry: boolean, certificate?: Certificate, canProceed = false, fatal = false): string {
+  const view = certificate ? '<button class="link" data-action="certificate">View Certificate</button>' : ''
   return page(
     token,
     'Privacy error',
-    `${WARNING}
+    `<svg class="icon" viewBox="0 0 72 72" aria-hidden="true">
+      <path fill="#d93025" d="M33 13 66 70H0Z"/>
+      <path fill="#000" opacity=".07" d="M36 37 62 63 66 70H40L30 60V49Z"/>
+      <path fill="white" d="M30 37h6v12h-6zM30 55h6v6h-6z"/>
+    </svg>
     <h1>Your connection is not private</h1>
     <p>Attackers might be trying to steal your information from <strong>${escape(host)}</strong> (for example, passwords, messages, or credit cards). <button class="link" data-action="learn">Learn more about this warning</button></p>
-    <div class="code">NET::${escape(code)}</div>
     <div class="buttons">
       <button class="secondary" data-action="advanced" aria-controls="details" aria-expanded="false">Advanced</button>
-      <button class="primary" data-action="back">Back to safety</button>
+      ${fatal && canRetry ? '<button class="primary" data-action="retry">Reload</button>' : '<button class="primary" data-action="back">Back to safety</button>'}
     </div>
     <div id="details" class="details">
-      <p>${certExplanation(code, host, certificate)}</p>
-    </div>`
+      ${certDetails(code, certificate)}
+      ${fatal ? fatalExplanation(code, host) + (view && `<p>${view}</p>`) : `<p class="explanation">${certExplanation(code, host, certificate)} ${view}</p>`}
+      ${canProceed ? `<p class="proceed"><button class="link" data-action="proceed">Proceed to ${escape(host)} (unsafe)</button></p>` : ''}
+      <div class="recovery">
+        <button class="link" data-action="wifi" aria-label="Open Wi-Fi sign-in page in a new tab">Open Wi-Fi sign-in page</button>
+        ${canRetry && !fatal ? '<button class="link" data-action="retry">Retry connection</button>' : ''}
+      </div>
+    </div>`,
+    CERT_STYLE
   )
 }
 
@@ -237,30 +320,36 @@ interface ErrorPageHandlers {
   reload: () => void
   back: () => void
   learnMore: (url: string) => void
+  wifiSignIn: () => void
+  viewCertificate: () => void
 }
 
 /** Shows Chrome's page for a failed main-frame load. Returns false for failures Chrome shows no page for. */
-export function showErrorPage(wc: WebContents, code: number, description: string, url: string): boolean {
+export function showErrorPage(wc: WebContents, code: number, description: string, url: string, canRetry = false): boolean {
   if (code === -3 || !/^(https?|file):/.test(url) || wc.getURL() !== url) return false
+  const invalid = isCertError(code)
   let host = url
   try {
-    host = new URL(url).host || url
+    const target = new URL(url)
+    host = (invalid ? target.hostname : target.host) || url
   } catch {
     // keep the raw URL
   }
   const failure = lastCertificate.get(wc)
   lastCertificate.delete(wc)
   const token = `__openarc_error_${randomUUID()}`
-  const invalid = isCertError(code)
-  const certificate = invalid && failure?.url === url ? failure.certificate : undefined
+  const rejected = invalid && failure?.url === url ? failure : undefined
+  const certificate = rejected?.certificate
+  // Electron has no form resubmission prompt, and reloading a form's result does nothing.
+  const override = rejected?.overridable && canRetry ? () => allowCertificate(wc.session, url, rejected.certificate, description) : undefined
   const threat = code === -20 ? takeThreatWarning(wc, url) : undefined
   const fallback = invalid ? undefined : takeHttpFallback(wc, url, description)
-  const proceed = threat ? threat.proceed : fallback
-  const html = invalid ? certPage(token, host, description, certificate)
+  const proceed = threat ? threat.proceed : override ?? fallback
+  const html = invalid ? certPage(token, host, description, canRetry, certificate, !!override, rejected?.fatal)
     : threat ? threatPage(token, host, !!threat.proceed, threat.google)
     : fallback ? insecurePage(token, host)
     : networkPage(token, host, netError(code, description, host))
-  errors.set(wc, { token, url, certificate, proceed })
+  errors.set(wc, { token, url, failed: true, proceed, privacy: invalid ? { certificate, canRetry } : undefined })
   wc.executeJavaScript(`if (location.href === 'chrome-error://chromewebdata/') { document.open(); document.write(${JSON.stringify(html)}); document.close(); }`).catch(() => undefined)
   return true
 }
@@ -300,8 +389,15 @@ export function handleErrorPageMessage(wc: WebContents, message: string, handler
   const error = errors.get(wc)
   if (!error || !message.startsWith(`${error.token}:`) || error.url !== wc.getURL()) return false
   const action = message.slice(error.token.length + 1)
-  if (action === 'reload') handlers.reload()
-  else if (action === 'continue' && error.proceed) {
+  if (action === 'reload' && !error.privacy || action === 'retry' && error.privacy?.canRetry) handlers.reload()
+  else if (action === 'wifi' && error.privacy) handlers.wifiSignIn()
+  else if (action === 'certificate' && error.privacy?.certificate) handlers.viewCertificate()
+  else if (action === 'proceed' && error.privacy && error.proceed) {
+    const allow = error.proceed
+    error.proceed = undefined
+    allow()
+    handlers.reload()
+  } else if (action === 'continue' && !error.privacy && error.proceed) {
     const proceed = error.proceed
     error.proceed = undefined
     proceed()

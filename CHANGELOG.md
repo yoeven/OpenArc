@@ -1,5 +1,12 @@
 # OpenArc release notes
 
+## 1.0.2
+
+- **Use less disk space.** OpenArc compresses website code that hasn’t been used for two days while your Mac is plugged in and you’re away. After you quit, it compresses offline website files too. Nothing is deleted, so sites load as before and you stay signed in.
+- **Continue past a certificate warning.** Expand **Advanced** and choose **Proceed to … (unsafe)** to open a router, a development server or another site whose certificate you accept. As in Chrome, this applies to that site and certificate in the current profile for a week. The site stays marked Not Secure. To undo it, choose **Turn On Warnings** from the ⋯ menu in Site Controls. Sites that require a secure connection (HSTS) and revoked certificates can’t be skipped.
+- **Inspect a certificate warning.** Expand **Advanced** and click the error code to see the issuer, expiry date and certificate chain. **View Certificate** opens the macOS certificate sheet.
+- **Sign in to Wi-Fi from a privacy warning.** Expand **Advanced** and choose **Open Wi-Fi sign-in page**. After signing in, return to the original tab and choose **Retry connection**. OpenArc checks the certificate again.
+
 ## 1.0.1
 
 - **See what uses disk space.** Go to **Settings → Profiles → Privacy and Security → Profile storage** to see how much space websites, caches and extensions use. Clear cached images and files for one profile while keeping your sign-ins and offline data.

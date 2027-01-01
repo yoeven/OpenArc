@@ -17,6 +17,7 @@ function load(name, extra = '') {
 }
 load('requestHub')
 load('pageIpc')
+modules['./certificateExceptions'] = { releaseCertificateExceptions() {} }
 const { recent } = load('embeddedStorage', 'export { recent }')
 const { policies, setPrivateCookiePolicy, watchPrivateCookies } = load('privateCookies', 'export { policies }')
 const { setPushProxyReady, pushNetworkReady } = load('pushNetwork')

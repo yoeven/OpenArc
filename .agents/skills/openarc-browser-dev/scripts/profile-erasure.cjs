@@ -46,6 +46,7 @@ async function run() {
   modules['@shared/sidebar'] = load('../shared/sidebar')
   load('tabHistory')
   load('siteContent')
+  load('certificateExceptions')
   modules['../../resources/site-preferences/appearance.json'] = { default: require('../../../../resources/site-preferences/appearance.json') }
   const appearance = load('siteAppearance')
   load('siteData')

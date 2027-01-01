@@ -3,6 +3,7 @@ import { isAbsolute, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { searchUrl } from '@shared/urls'
 import { profileHistory } from '../history'
+import { forgetCertificateExceptions } from '../certificateExceptions'
 import { forgetLocalStorage } from '../siteData'
 import { clearWebNotifications } from '../webNotifications'
 import { store } from '../store'
@@ -383,7 +384,10 @@ export function setupRecords(api: ExtApi, tabsApi: TabsApi): void {
         if (wc.session === ses && !wc.isDestroyed()) include(URL.parse(wc.getURL())?.origin ?? '')
       }
     }
-    if (wanted.includes('history') && !origins && !excludeOrigins) await deleteHistory(since ? { since } : { all: true })
+    if (wanted.includes('history') && !origins && !excludeOrigins) {
+      await deleteHistory(since ? { since } : { all: true })
+      forgetCertificateExceptions(ses)
+    }
     if (wanted.includes('downloads') && !origins && !excludeOrigins) {
       store.update((s) => void (s.downloads = s.downloads.filter((d) => (d.profileId ?? 'default') !== api.profileId || d.state === 'progressing' || d.state === 'paused' || d.canResume || (since > 0 && d.startedAt < since))))
       store.retireBackup()

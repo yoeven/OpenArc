@@ -10,6 +10,7 @@ import { startMaintenance } from './archive'
 import { cookieBlockingAtLaunch, hardwareAccelerationAtLaunch, relaunchConfirmed, relaunchRequested } from './browserSettings'
 import { setupClientCertificates } from './clientCertificates'
 import { clearOnExit } from './clearOnExit'
+import { compressCachesAfterQuit, compressCachesWhenAway, stopCompressingCaches } from './cacheCompression'
 import { refreshDefaultBrowser } from './commands'
 import { flushExtensionDownloads } from './extapi/data'
 import { watchGpuRecovery } from './gpuRecovery'
@@ -66,6 +67,7 @@ addFeatures('disable-features', 'WebPayments')
 const primary = app.requestSingleInstanceLock()
 if (!primary) app.quit()
 else {
+  stopCompressingCaches()
   if (!hardwareAccelerationAtLaunch()) app.disableHardwareAcceleration()
   if (cookieBlockingAtLaunch()) addFeatures('enable-features', 'ForceThirdPartyCookieBlockingEnabled')
 }
@@ -248,6 +250,7 @@ if (primary) app.whenReady().then(async () => {
   flushLaunchLinks()
 
   startMaintenance()
+  compressCachesWhenAway()
   scheduleUpdateChecks()
   watchLittleArcGlobalShortcut()
   pip.init()
@@ -357,6 +360,7 @@ app.once('quit', () => {
   installStagedUpdate()
   // Electron cannot cancel an already scheduled relaunch.
   if (quitting?.relaunch) app.relaunch({ args: launch.restartArgs })
+  else if (primary) compressCachesAfterQuit()
 })
 
 app.on('web-contents-created', (_e, wc) => {

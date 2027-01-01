@@ -52,6 +52,7 @@ import { clearWebNotifications, notificationClientForFrame } from './webNotifica
 import { planSidebarMove, runCommand, setDefaultBrowser, setDispatcher, spaceProfileMenu, stepTabs } from './commands'
 import { dropProfileHistory, onHistoryInvalidated, profileHistory } from './history'
 import { canDeleteProfile, removeProfileFiles } from './profileData'
+import { forgetCertificateExceptions } from './certificateExceptions'
 import { availableSources, importFromBrowser, importProfiles, previewBrowserImport, quitImportSource, requestImportAccess, retryStorageImport } from './importers'
 import { dropImportedStorage, latestImportBackup } from './storageImport'
 import { isolatedTestVault } from './vaultIsolation'
@@ -1705,7 +1706,10 @@ const handlers: Handlers = {
     if (!store.state.profiles.some((p) => p.id === profileId)) throw new Error('Unknown profile')
     const ses = profileSession(profileId)
     if (what.includes('history') || what.includes('siteData') || what.includes('cookies')) forgetStorageInteraction(ses)
-    if (what.includes('history')) await profileHistory(profileId).deleteHistory({ all: true })
+    if (what.includes('history')) {
+      await profileHistory(profileId).deleteHistory({ all: true })
+      forgetCertificateExceptions(ses)
+    }
     if (what.includes('archive')) {
       store.forgetSidebar(profileId)
       store.removeArchived((a) => a.profileId === profileId)

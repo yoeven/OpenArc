@@ -6,6 +6,10 @@ The [local installation and upgrade checks](BROWSER_JOURNEYS.md#local-upgrade-01
 
 ### Unreleased browser changes
 
+[Cache compression checks](BROWSER_JOURNEYS.md#verification-log) cover compressing idle website code while the Mac is unused, and offline files after quitting. The quit run was observed in a local install. The idle trigger there has not been.
+
+[Privacy warning checks](BROWSER_JOURNEYS.md#verification-log) cover light and dark appearance, certificate details, the request to open the native certificate sheet, a simulated network portal, certificate retry, Proceed (unsafe) and its removal in the development build. A live captive network and the native sheet itself remain unverified.
+
 [Profile storage checks](BROWSER_JOURNEYS.md#verification-log) cover per-profile disk estimates, cache-only clearing and APFS sharing of identical extension files in the development build. The 512 MiB trial exceeded the repeat-download threshold. Production cache sizing is unchanged.
 
 The [release review](BROWSER_JOURNEYS.md#release-review-018) covers the whole browser, its fixes, a full run and a comparison of the previous and current builds. The [release files](BROWSER_JOURNEYS.md#release-review-018) come from `a009722`. An earlier candidate with the previous icon passed on fresh Apple Silicon and Intel runners. The runners also showed the macOS warnings from [BETA.md](BETA.md) as far as the password request. Before publishing, have one person finish that first open on another Mac.

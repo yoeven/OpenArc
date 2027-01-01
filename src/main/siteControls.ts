@@ -9,7 +9,8 @@ import { runCommand } from './commands'
 import { certificateFor, extensionManagerFor, extensionsFor } from './profiles'
 import { allowedSites } from './extensionAccess'
 import { extensionHostRequest } from './extensionApis'
-import { certificateForFailure } from './errorPages'
+import { invalidCertificateFor } from './errorPages'
+import { hasCertificateException, turnOnCertificateWarnings } from './certificateExceptions'
 import { copyText, pageLink } from './linkCopy'
 import { store } from './store'
 import { tabs } from './tabs'
@@ -143,6 +144,13 @@ export function siteMenu(win: BrowserWindowController, tabId: string, anchor: Re
   const menu = Menu.buildFromTemplate([
     { label: 'Clear Cache', enabled: web, click: run(() => clearSite(tabId, 'cache')) },
     { label: 'Clear Cookies', enabled: web, click: run(() => clearSite(tabId, 'cookies')) },
+    ...(wc && hasCertificateException(wc.session, url) ? [{
+      label: 'Turn On Warnings',
+      click: run(async () => {
+        await turnOnCertificateWarnings(wc.session, url)
+        tabs.reload(tabId)
+      })
+    }] : []),
     { type: 'separator' },
     ...(win.kind === 'incognito' ? [] : [
       { label: 'Manage Extensions…', click: run(() => runCommand(win, 'extensions.manage')) },
@@ -339,9 +347,9 @@ export function showSiteCertificate(win: BrowserWindowController, tabId: string)
   }
   const wc = tabs.view(tabId)?.webContents
   if (!wc || wc.isDestroyed() || !tab.url.startsWith('https:') || wc.getURL() !== tab.url) return win.toast('No certificate for this page')
-  const certificate = tab.certError ? certificateForFailure(wc) : certificateFor(wc.session, host)
+  const certificate = tab.certError ? invalidCertificateFor(wc) : certificateFor(wc.session, host)
   if (!certificate) return win.toast('No certificate for this page')
-  win.closeOverlay(true)
+  if (win.overlayKind() === 'siteControls') win.closeOverlay(true)
   dialog.showCertificateTrustDialog(win.win, { certificate, message: `${host}: ${certificate.subjectName}` }).catch(() => undefined)
 }
 

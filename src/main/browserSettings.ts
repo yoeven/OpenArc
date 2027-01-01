@@ -17,6 +17,7 @@ import { clearWebNotifications } from './webNotifications'
 import { webPushBuiltIn, webPushConfigured } from './webPushSubscriptions'
 import { installHttpsFirst } from './httpsFirst'
 import { profileHistory } from './history'
+import { forgetCertificateExceptions } from './certificateExceptions'
 import { activePrivatePages, allSitePermissions, checkRuleWatchers, contentOwner, cookieScope, extensionsLoadingFor, profileIdForSession, profileSession, resetSitePermissions, retirePrivateUiAfterUse, webProtocolsFor } from './profiles'
 import { setPushNetworkAvailable, setPushProxyReady } from './pushNetwork'
 import { finishStorageChecks, forgetLocalStorage, liveStorageSites, storageOrigins } from './siteData'
@@ -569,6 +570,8 @@ export async function clearBrowsingData(
   const profileId = profileIdForSession(ses)
   if (opts.cookies || opts.siteSettings || opts.history) forgetStorageInteraction(ses)
   if (opts.history && profileId) await profileHistory(profileId).deleteHistory(since ? { since } : { all: true })
+  // As in Chrome, any range clears them: they name sites that were visited.
+  if (opts.history) forgetCertificateExceptions(ses)
   const privateId = opts.downloads && !profileId ? store.privateWindowFor(wc) : undefined
   if (privateId !== undefined) store.clearPrivateDownloads(privateId, false, since)
   if (opts.downloads && profileId) store.update((s) => (s.downloads = s.downloads.filter((d) => d.state === 'progressing' || d.state === 'paused' || d.canResume || (d.profileId ?? 'default') !== profileId || d.startedAt < since)))

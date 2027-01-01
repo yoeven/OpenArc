@@ -1,6 +1,6 @@
 // Synthetic loopback servers in one disposable instance. Never change system trust or the system proxy.
 module.exports = async (req, dir) => {
-  const { app, webContents, dialog } = req('electron')
+  const { app, webContents, dialog, Menu, session, WebContentsView } = req('electron')
   if (app.isPackaged || !app.commandLine.hasSwitch('user-data-dir') || !process.env.OA_TEST_WINDOW) throw Error('Requires an isolated development instance')
   const fs = req('node:fs')
   const path = req('node:path')
@@ -26,7 +26,8 @@ module.exports = async (req, dir) => {
     return { id, wc }
   }
   const click = async (wc, action) => {
-    const box = await read(wc, 'document.querySelector("[data-action=' + action + ']")?.getBoundingClientRect().toJSON()')
+    const selector = action === 'summary' ? 'summary' : '[data-action=' + action + ']'
+    const box = await read(wc, 'document.querySelector("' + selector + '")?.getBoundingClientRect().toJSON()')
     if (!box) return false
     wc.debugger.attach('1.3')
     try {
@@ -66,6 +67,7 @@ module.exports = async (req, dir) => {
   let posts = 0
   const http = req('node:http')
   const server = http.createServer((request, response) => {
+    if (request.url === '/sign-in') return response.writeHead(200, { 'Content-Type': 'text/html' }).end('<p>Network sign-in</p>')
     if (request.url === '/empty' && broken) return request.socket.destroy()
     if (request.url === '/redirect') return response.writeHead(302, { Location: '/redirect' }).end()
     if (request.url === '/nocontent') return response.writeHead(204).end()
@@ -96,11 +98,82 @@ module.exports = async (req, dir) => {
     const tab = (await state()).tabs[normal.id]
     checks.failedTab = tab.certError && tab.url === firstUrl && !tab.favicon
     checks.firstCertificate = await certificate(normal.id) === 'localhost-first'
+    checks.actionsCollapsed = await read(normal.wc, "document.querySelector('.code')?.offsetHeight === 0 && ['wifi', 'retry', 'certificate'].every(action => document.querySelector('[data-action=' + action + ']')?.offsetHeight === 0)")
+    checks.warningHost = (await text(normal.wc)).includes('127.0.0.1') && !(await text(normal.wc)).includes(':' + first)
     await click(normal.wc, 'advanced')
     checks.advanced = await until(() => read(normal.wc, "document.querySelector('[data-action=advanced]')?.ariaExpanded === 'true' && !!document.querySelector('.details.open') && !document.querySelector('[data-action=continue]')"))
     await capture(normal.wc, 'certificate')
+    checks.codeInDetails = await read(normal.wc, "document.querySelector('.details summary')?.innerText === 'NET::ERR_CERT_AUTHORITY_INVALID' && !document.querySelector('details').open")
+    await click(normal.wc, 'summary')
+    checks.certificateDetails = await until(() => read(normal.wc, "document.querySelector('details[open] .diagnostics')?.innerText.includes('localhost-first') && document.querySelector('pre').innerText.includes('BEGIN CERTIFICATE')"))
+    await click(normal.wc, 'summary')
+    const beforeSheet = certs.length
+    await read(normal.wc, "document.querySelector('[data-action=certificate]')?.click()")
+    await wait(80)
+    checks.noScriptedSheet = certs.length === beforeSheet
+    await click(normal.wc, 'certificate')
+    checks.viewCertificate = await until(() => certs.length === beforeSheet + 1 && certs.at(-1) === 'localhost-first')
+    const documentStart = await read(normal.wc, 'performance.timeOrigin')
+    for (const [appearance, background, link] of [['light', 'rgb(255, 255, 255)', 'rgb(88, 88, 88)'], ['dark', 'rgb(32, 33, 36)', 'rgb(138, 180, 248)']]) {
+      await invoke('settings.update', { appearance })
+      checks['certificate.' + appearance] = await until(() => read(normal.wc, `performance.timeOrigin === ${documentStart} &&
+        getComputedStyle(document.body).backgroundColor === '${background}' &&
+        ['wifi', 'retry', 'learn', 'certificate', 'proceed'].every(action => {
+          const button = document.querySelector('[data-action=' + action + ']')
+          const expected = '${appearance}' === 'light' && button?.closest('.recovery, .proceed') ? 'rgb(95, 99, 104)' : '${link}'
+          return button?.offsetHeight && getComputedStyle(button).color === expected
+        })`))
+      await capture(normal.wc, 'certificate-' + appearance)
+    }
+    await invoke('settings.update', { appearance: originalSettings.appearance })
     const other = await open('https://127.0.0.1:' + second + '/')
     checks.distinctCertificates = await certificate(other.id) === 'localhost-second' && await certificate(normal.id) === 'localhost-first'
+    // Chrome's exception covers the host, certificate and error in this profile until Turn On Warnings.
+    const exceptions = path.join(app.getPath('userData'), 'Profiles', 'default', 'certificate-exceptions.json')
+    const warned = (wc) => until(async () => (await text(wc))?.includes('Your connection is not private'))
+    const proceeded = (wc) => until(async () => await text(wc) === 'TLS test' && wc.getURL() === firstUrl)
+    const insecure = async (id) => { const t = (await state()).tabs[id]; return t.certError && t.url === firstUrl }
+    await invoke('tab.activate', { tabId: normal.id })
+    await wait(220)
+    checks.proceedLink = await read(normal.wc, "document.querySelector('[data-action=proceed]')?.innerText === 'Proceed to 127.0.0.1 (unsafe)' && document.querySelector('[data-action=proceed]').offsetHeight > 0")
+    await read(normal.wc, "document.querySelector('[data-action=proceed]')?.click()")
+    await wait(150)
+    checks.noScriptedProceed = (await text(normal.wc)).includes('Your connection is not private') && !fs.existsSync(exceptions)
+    await click(normal.wc, 'proceed')
+    checks.proceed = await proceeded(normal.wc)
+    checks.proceedNotSecure = await insecure(normal.id)
+    checks.proceedCertificate = await certificate(normal.id) === 'localhost-first'
+    const same = await open(firstUrl)
+    checks.proceedInProfile = await proceeded(same.wc) && await insecure(same.id)
+    other.wc.reload()
+    await wait(400)
+    checks.proceedOneCertificate = !!await warned(other.wc)
+    const foreign = new WebContentsView({ webPreferences: { session: session.fromPartition('certificate-other') } })
+    checks.proceedOneProfile = await foreign.webContents.loadURL(firstUrl).then(() => false, (e) => e.code === 'ERR_CERT_AUTHORITY_INVALID')
+    foreign.webContents.close()
+    const saved = JSON.parse(fs.readFileSync(exceptions, 'utf8'))
+    checks.proceedForAWeek = Object.keys(saved).join() === '127.0.0.1' && Math.abs(saved['127.0.0.1'].expires - Date.now() - 7 * 86400000) < 60000
+    await invoke('tab.activate', { tabId: normal.id })
+    await wait(220)
+    const nativePopup = Menu.prototype.popup
+    let items = []
+    Menu.prototype.popup = function (options) { items = this.items; options.callback?.() }
+    try {
+      const anchor = { x: 20, y: 60, width: 20, height: 20 }
+      await invoke('overlay.open', { kind: 'siteControls', tabId: normal.id, anchor })
+      const overlayId = await until(() => read(overlay, 'Number(document.querySelector("[data-scroll-behind]")?.dataset.scrollBehind) || null'))
+      checks.proceedSiteControls = await until(async () => (await text(overlay))?.includes('Not Secure'))
+      await overlay.executeJavaScript('window.openarc.invoke("site.action", ' + JSON.stringify({ tabId: normal.id, overlayId, action: 'menu', anchor }) + ')')
+      items.find((item) => item.label === 'Turn On Warnings')?.click()
+      checks.turnOnWarnings = !!await warned(normal.wc)
+    } finally {
+      Menu.prototype.popup = nativePopup
+    }
+    same.wc.reload()
+    checks.turnOnWarningsEverywhere = !!await warned(same.wc) && fs.readFileSync(exceptions, 'utf8') === '{}'
+    await invoke('tab.close', { tabId: same.id })
+    await invoke('tab.activate', { tabId: other.id })
+    await wait(220)
     await click(other.wc, 'back')
     checks.closeIfNoHistory = await until(async () => !(await state()).tabs[other.id])
     await wait(220)
@@ -184,14 +257,20 @@ module.exports = async (req, dir) => {
     // The proxy routes only to loopback. One tunnel returns HTTP to a TLS handshake,
     // the other presents a self-signed certificate. No public DNS or remote endpoints.
     const plaintext = []
+    const wifi = 'http://captive.apple.com/hotspot-detect.html'
+    const probes = []
     const proxy = http.createServer((q, r) => {
       plaintext.push(q.url)
+      if (q.url === wifi) {
+        probes.push({ method: q.method, referer: q.headers.referer })
+        return r.writeHead(302, { Location: local + 'sign-in' }).end()
+      }
       r.writeHead(200, { 'Content-Type': 'text/html' }).end('Approved HTTP')
     })
     proxy.on('connect', (q, socket) => {
       socket.on('error', () => socket.destroy())
       socket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
-      if (q.url === 'certificate.example:443') {
+      if (q.url === 'certificate.example:443' || q.url === 'github.com:443') {
         const upstream = req('node:net').connect(first, '127.0.0.1')
         upstream.on('error', () => socket.destroy())
         socket.pipe(upstream).pipe(socket)
@@ -203,6 +282,35 @@ module.exports = async (req, dir) => {
     const target = 'http://plaintext.example/test'
     const cert = await open('http://certificate.example/test')
     checks.neverDowngradeCertificate = (await text(cert.wc)).includes('Your connection is not private') && !await read(cert.wc, "document.querySelector('[data-action=continue]') !== null")
+    const failedUrl = cert.wc.getURL()
+    await click(cert.wc, 'advanced')
+    checks.signInActions = await until(() => shows(cert.wc, 'Open Wi-Fi sign-in page', 'Retry connection'))
+    checks.proceedNamedHost = await shows(cert.wc, 'Proceed to certificate.example (unsafe)')
+    await read(cert.wc, "document.querySelector('[data-action=wifi]')?.click()")
+    await wait(120)
+    checks.noAutomaticProbe = !probes.length
+    await click(cert.wc, 'wifi')
+    const signIn = await until(async () => Object.values((await state()).tabs).find(t => t.url === local + 'sign-in'))
+    const portal = signIn && webContents.fromId(signIn.webContentsId)
+    checks.separateSignIn = !!portal && portal !== cert.wc && portal.session === cert.wc.session && await shows(portal, 'Network sign-in') && probes.length === 1 && probes[0].method === 'GET' && !probes[0].referer
+    checks.originalUnchanged = cert.wc.getURL() === failedUrl && (await state()).tabs[cert.id].certError && await shows(cert.wc, 'Retry connection')
+    if (portal) {
+      await portal.loadURL(wifi).catch(() => undefined)
+      checks.onlyOneProbe = probes.length === 1 && await until(() => shows(portal, 'Continue to site'))
+      await invoke('tab.close', { tabId: signIn.id })
+    }
+    await invoke('tab.activate', { tabId: cert.id })
+    await wait(220)
+    await click(cert.wc, 'retry')
+    checks.retryValidates = await until(async () => cert.wc.getURL() === failedUrl && await shows(cert.wc, 'Your connection is not private') && await read(cert.wc, "document.querySelector('[data-action=advanced]')?.ariaExpanded === 'false'")) && (await state()).tabs[cert.id].certError
+    await cert.wc.loadURL('https://certificate.example/form', { postData: [{ type: 'rawData', bytes: Buffer.from('a=1') }] }).catch(() => undefined)
+    checks.noFormRetry = await until(async () => await shows(cert.wc, 'Your connection is not private') && await read(cert.wc, "!!document.querySelector('[data-action=wifi]') && !document.querySelector('[data-action=retry]') && !document.querySelector('[data-action=proceed]')"))
+    // Preloaded HSTS, answered by the loopback proxy. Nothing may reach the network or the proxy over HTTP.
+    const strict = await open('https://github.com/')
+    await click(strict.wc, 'advanced')
+    checks.strictWarning = await until(() => shows(strict.wc, 'Your connection is not private', 'because the website uses HSTS', 'Reload')) && await read(strict.wc, "!document.querySelector('[data-action=proceed]')")
+    await capture(strict.wc, 'certificate-hsts')
+    checks.noPlainProbe = !plaintext.some((url) => url.includes('hsts-') || url.includes('github.com'))
     const plain = await open(target)
     checks.warnBeforeHttp = (await text(plain.wc)).includes('Continue to site') && !plaintext.some((url) => url.endsWith('/test'))
     await capture(plain.wc, 'https-first')

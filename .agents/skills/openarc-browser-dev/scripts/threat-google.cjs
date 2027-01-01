@@ -144,7 +144,7 @@ async function check() {
   const wc = { isDestroyed: () => false }
   assert.deepEqual(await inspect({ webContents: wc, resourceType: 'mainFrame', method: 'GET', url: sample, id: 10 }), { cancel: true })
   assert.equal(navigation.takeThreatWarning(wc, sample).google, true)
-  const pages = load('errorPages', { './threatNavigation': { takeThreatWarning: () => ({ google: true }) }, './httpsFirst': { takeHttpFallback() {} } })
+  const pages = load('errorPages', { './threatNavigation': { takeThreatWarning: () => ({ google: true }) }, './httpsFirst': { takeHttpFallback() {} }, './certificateExceptions': {} })
   let script
   pages.showErrorPage({ getURL: () => sample, executeJavaScript: async source => { script = source } }, -20, '', sample)
   assert.match(script, /Advisory provided by Google/)

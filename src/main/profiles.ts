@@ -13,6 +13,7 @@ import { installThreatWarnings } from './threatNavigation'
 import { watchProtection } from './threatProtection'
 import { initSiteAppearance } from './siteAppearance'
 import { requestHub } from './requestHub'
+import { forgetCertificateExceptions, noteValidCertificate, releaseCertificateExceptions, setupCertificateExceptions } from './certificateExceptions'
 import { allowPageDownload } from './automaticDownloads'
 import { prepareDockProgress } from './dock'
 import { downloadQuarantine } from './downloadSecurity'
@@ -72,6 +73,11 @@ function trackDocumentGets(page: WebContents): DocumentGets {
 export function canSaveDocument(wc: WebContents, url: string): boolean {
   if (/^(file|blob|data):/i.test(url)) return true
   return documentGets.get(wc)?.committed === url.split('#', 1)[0]
+}
+
+/** Certificate failures leave the failed request pending, before a document commits. */
+export function canRetryDocument(wc: WebContents, url: string): boolean {
+  return documentGets.get(wc)?.pending === url.split('#', 1)[0]
 }
 
 /** Save As belongs to the initiating page, including when the server redirects the request. */
@@ -319,6 +325,7 @@ export function resetSitePermissions(origin?: string | ((site: string) => boolea
   }
   commitPermissions(ses, next)
   if (ses) protocolHandlers.get(ses)?.reset(matches)
+  if (ses) forgetCertificateExceptions(ses, host => matches(`https://${host.includes(':') ? `[${host}]` : host}`))
   refreshPermissions(ses, matches, undefined, revoked)
 }
 
@@ -1072,6 +1079,7 @@ function setupPermissions(ses: Session): void {
   certificates.set(ses, seen)
   ses.setCertificateVerifyProc((request, callback) => {
     if (request.errorCode === 0) {
+      noteValidCertificate(ses, request.hostname)
       if (seen.size > 500) seen.clear()
       const previous = seen.get(request.hostname)
       if (previous === undefined) seen.set(request.hostname, request.certificate)
@@ -2005,6 +2013,7 @@ export function releaseBrowserSession(ses: Session): void {
   // A late permission callback from the retired session must not fall through to Default.
   scopedPermissions.set(ses, { entries: {} })
   certificates.delete(ses)
+  releaseCertificateExceptions(ses)
   ruleWatchers.delete(ses)
   ses.setCertificateVerifyProc(null)
   ses.setDisplayMediaRequestHandler(null)
@@ -2121,6 +2130,10 @@ function setupBrowserSession(ses: Session, profileId?: string): void {
   refreshSiteContent(ses)
   watchWebSharePolicy(ses)
   setupPermissions(ses)
+  setupCertificateExceptions(ses, wc => {
+    const tab = tabs.tabForWebContents(wc)
+    if (tab?.url.startsWith('https:') && !tab.certError) tabs.patch(tab.id, { certError: true }, true)
+  }, profileId && ses.isPersistent() && /^[a-z0-9_-]+$/i.test(profileId) ? join(app.getPath('userData'), 'Profiles', profileId, 'certificate-exceptions.json') : undefined)
   setupRestrictedFiles(ses)
   const stopDownloads = setupDownloads(ses, profileId, profileId === undefined)
   if (contentOwner(ses)?.downloadPdfs === true) configurePdfDownloads(ses, true)

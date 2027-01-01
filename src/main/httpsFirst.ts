@@ -15,6 +15,14 @@ interface Upgrade {
 }
 
 const warnings = new WeakMap<WebContents, { url: string; error: string; proceed: () => void }>()
+const wifiChecks = new WeakSet<WebContents>()
+export const WIFI_CHECK_URL = 'http://captive.apple.com/hotspot-detect.html'
+
+// A captive network can return its sign-in page for this one plain HTTP request.
+export function openWifiSignIn(wc: WebContents): void {
+  wifiChecks.add(wc)
+  void wc.loadURL(WIFI_CHECK_URL).catch(() => undefined).finally(() => wifiChecks.delete(wc))
+}
 
 export function takeHttpFallback(wc: WebContents, url: string, error: string): (() => void) | undefined {
   const warning = warnings.get(wc)
@@ -41,6 +49,7 @@ export function installHttpsFirst(ses: Session, enabled: boolean): void {
     warnings.delete(wc)
     const permit = approved.get(wc)
     approved.delete(wc)
+    if (wifiChecks.delete(wc) && details.url === WIFI_CHECK_URL && details.method === 'GET') return
     if (details.method !== 'GET' || permit?.http === details.url) return
     let url: URL
     try {

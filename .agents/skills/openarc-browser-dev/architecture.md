@@ -84,6 +84,8 @@ Internal pages (`openarc://…`): `src/renderer/src/pages/*` (`BrowserSettings`,
 | `menu.ts`, `shortcuts.ts` | App menu. `shortcuts.ts` takes only `RESERVED` keys before a page. It notes the others as offered, and `takeMenuKey` decides when they come back through the menu. |
 | `contextMenu.ts` | Chrome-style page context menus |
 | `errorPages.ts` | Certificate interstitial and net error pages |
+| `cacheCompression.ts` | Compresses idle files with APFS in a detached low-priority zsh script. Code Cache once a day beside the browser, after five minutes without input on mains power, until someone returns. Service worker files only after a normal quit. `index.ts` stops a leftover run as soon as the next launch holds the instance lock |
+| `certificateExceptions.ts` | Certificates accepted with Proceed (unsafe), per profile in `certificate-exceptions.json`, and the HSTS check |
 | `siteControls.ts` | Share, capture, extension activation, site menu, dev-mode toggle, reload menu |
 | `tabHistory.ts` | Nested `store.action` edits share one undo delta. Repair references on load, delete and undo. |
 | `history.ts`, `historySearch.ts`, `searchAddress.ts` | `profileHistory(id)` owns SQLite and history events. `electron.vite.config.ts` bundles the read-only Command Bar search worker as a separate main entry. |

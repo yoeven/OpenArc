@@ -31,6 +31,7 @@ async function run() {
   modules['./tabs'] = { tabs: { get: () => tab, view: () => ({ webContents: wc }), reload: (id, hard) => events.push({ id, hard }) } }
   modules['./windows'] = { windows: { forTab: () => win } }
   modules['@shared/domains'] = load('src/shared/domains.ts')
+  modules['./certificateExceptions'] = { hasCertificateException: () => false }
   modules['@shared/urls'] = { shownUrl: page => page.uncommitted ? 'about:blank' : page.url }
   modules['./browserSettings'] = { deleteSiteCookies: async (_ses, domain) => { events.push(domain) } }
   const { clearSite, siteMenu, captureTab, reloadMenu } = load('src/main/siteControls.ts')

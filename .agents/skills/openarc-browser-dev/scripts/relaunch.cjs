@@ -42,6 +42,7 @@ function launch(args = [], { platform, isPackaged = true, isolated = false, encr
     cancelWindow: false,
     relaunches: 0,
     installs: [],
+    compressions: 0,
     relaunch(options) {
       assert(app.exiting)
       app.relaunches++
@@ -120,6 +121,11 @@ function launch(args = [], { platform, isPackaged = true, isolated = false, encr
     './dock': { discardCustomDockIcon: noop },
     './archive': { startMaintenance: noop },
     './updater': { scheduleUpdateChecks: noop },
+    './cacheCompression': {
+      stopCompressingCaches: () => {},
+      compressCachesWhenAway: () => {},
+      compressCachesAfterQuit() { assert(app.exiting && app.installs.length); app.compressions++ }
+    },
     './selfUpdate': { installStagedUpdate() { app.installs.push([app.exiting, store.downloadFlushes, app.relaunches]) } },
     './littleArcShortcut': { watchLittleArcGlobalShortcut: noop },
     './pip': { pip: { init: noop } }
@@ -175,6 +181,7 @@ for (const warnBeforeQuit of [false, true]) {
     quit()
     assert(app.exiting && windows.downloadQuitApproved)
     assert.equal(app.relaunches, Number(relaunch))
+    assert.equal(app.compressions, Number(!relaunch), 'Caches are compressed only when OpenArc stays closed')
     assert.deepEqual(prompts, ['Continue Downloading', 'Continue Downloading'])
     setImmediate(() => assert.equal(windows.downloadQuitApproved, false))
   }

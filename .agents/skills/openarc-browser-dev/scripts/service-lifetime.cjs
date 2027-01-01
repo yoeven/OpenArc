@@ -276,7 +276,16 @@ async function run() {
   policy.installHttpsFirst({}, false)
   assert.deepEqual(stages, { beforeRequest: null, responseStarted: null, errorOccurred: null })
 
-  const errors = load('main/errorPages', 'export { certExplanation, netError }')
+  const errors = load('main/errorPages', 'export { certExplanation, certPage, netError }')
+  const leaf = { subject: { commonName: '*.gateway.example' }, subjectName: '*.gateway.example', issuerName: '<issuer>', validExpiry: 1777777777, data: 'leaf', issuerCert: { data: 'issuer' } }
+  const mismatch = errors.certPage('test', 'airport.example', 'ERR_CERT_COMMON_NAME_INVALID', true, leaf)
+  const advanced = mismatch.slice(mismatch.indexOf('<div id="details"'))
+  assert.match(advanced, /NET::ERR_CERT_COMMON_NAME_INVALID/)
+  assert.ok(advanced.includes('&lt;issuer&gt;') && advanced.includes('<pre>leaf\nissuer</pre>'))
+  assert.ok(advanced.includes('it is <strong>airport.example</strong>') && advanced.includes('from <strong>*.gateway.example</strong>'))
+  for (const action of ['wifi', 'retry', 'certificate']) assert.ok(advanced.includes(`class="link" data-action="${action}"`))
+  const missing = errors.certPage('test', 'airport.example', 'ERR_CERT_AUTHORITY_INVALID', false)
+  assert.ok(missing.includes('NET::ERR_CERT_AUTHORITY_INVALID') && !missing.includes('View Certificate') && !missing.includes('<summary'))
   assert.equal(errors.netError(-105, 'ERR_NAME_NOT_RESOLVED', 'abc.example').code, 'ERR_NAME_NOT_RESOLVED')
   assert.equal(errors.netError(-803, 'ERR_DNS_TIMED_OUT', 'abc.example').code, 'ERR_DNS_TIMED_OUT')
   const validExpiry = Date.now() / 1000 - 60

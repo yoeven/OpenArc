@@ -1,7 +1,7 @@
 {
   "name": "open-arc",
   "productName": "OpenArc",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "packageManager": "pnpm@12.15.0",
   "description": "OpenArc - a sidebar-first web browser",
   "main": "./out/main/index.js",
